@@ -1,11 +1,20 @@
 import os
 import sys
 from shutil import copyfile
-from nbparameterise import extract_parameters, parameter_values, replace_definitions
-import nbformat
-from nbconvert.preprocessors import ClearOutputPreprocessor, ClearMetadataPreprocessor
-from nbconvert.preprocessors import ExecutePreprocessor, CellExecutionError
-from nbconvert import HTMLExporter
+
+try:
+    from nbparameterise import extract_parameters, parameter_values, replace_definitions
+    import nbformat
+    from nbconvert.preprocessors import ClearOutputPreprocessor, ClearMetadataPreprocessor
+    from nbconvert.preprocessors import ExecutePreprocessor, CellExecutionError
+    from nbconvert import HTMLExporter
+except ImportError:
+    sys.stderr.write('Please install nbconvert and nbparameterise to use NotebookRunner\n')
+    extract_parameters = parameter_values = replace_definitions = None
+    nbformat = None
+    ClearOutputPreprocessor = ClearMetadataPreprocessor = None
+    ExecutePreprocessor = CellExecutionError = HTMLExporter = None
+    HTMLExporter = None
 
 from ..setup_logger import logger
 from pfs.ga.pfsspec.core import PfsObject

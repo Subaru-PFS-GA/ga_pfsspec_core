@@ -38,7 +38,7 @@ class IterableQueue():
             raise StopIteration()
     
 class SmartParallel():
-    def __init__(self, initializer=None, verbose=False, parallel=True, threads=None):
+    def __init__(self, initializer=None, verbose=False, parallel=True, threads=None, mode=None):
         if threads is not None:
             self.cpus = threads
         elif 'SLURM_CPUS_PER_TASK' in os.environ:
@@ -52,6 +52,7 @@ class SmartParallel():
         self.initializer = initializer
         self.verbose = verbose
         self.parallel = parallel
+        self.mode = mode if mode is not None else 'processes'
 
     def __enter__(self):
         if self.parallel:
@@ -66,7 +67,7 @@ class SmartParallel():
 
             # TODO: generate random seed for each worker
 
-            self.manager = Manager()            
+            self.manager = Manager()       
             self.pool = Pool(processes=self.cpus,
                              preinitializer=SmartParallel.pool_preinitializer,
                              initializer=SmartParallel.pool_initializer,

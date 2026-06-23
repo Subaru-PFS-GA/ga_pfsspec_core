@@ -113,12 +113,28 @@ class Physics():
 
     @staticmethod
     def air_to_vac(wave):
+        return Physics.air_to_vac_piskunov(wave)
+
+    @staticmethod
+    def air_to_vac_griesen(wave):
         """
         Implements the air to vacuum wavelength conversion described in eqn 65 of
         Griesen 2006
         """
         wlum = wave * 1e5
         return (1 + 1e-6 * (287.6155 + 1.62887 / wlum**2 + 0.01360 / wlum**4)) * wave
+
+    @staticmethod
+    def air_to_vac_piskunov(wave):
+        """
+        Air to vacuum conversion from Piskunov
+        Wavelength is in angstrom, returned wavelength is in angstrom
+        """
+
+        sigma2 = (1e4 / wave)**2
+        refr = (8.336624212083e-5 + 2.408926869968e-2 / (130.1065924522 - sigma2) +
+                1.599740894897e-4 / (38.92568793293 - sigma2)) + 1
+        return wave * refr
 
     @staticmethod
     def air_to_vac_deriv(wave):

@@ -45,7 +45,7 @@ class Pipeline(PfsObject):
             self.wave_to_air = False        # When true, convert vacuum to air wavelengths
             self.wave_to_vac = False        # When true, convert air to vacuum wavelengths
             
-            self.resampler = FluxConservingResampler()
+            self.wave_resampler = FluxConservingResampler()
 
             self.norm = None                # Post process normalization method
             self.norm_wave = None           # Post process normalization wavelength range
@@ -74,7 +74,7 @@ class Pipeline(PfsObject):
             self.wave_to_air = orig.wave_to_air
             self.wave_to_vac = orig.wave_to_vac
             
-            self.resampler = orig.resampler
+            self.wave_resampler = orig.wave_resampler
             
             self.norm = orig.norm
             self.norm_wave = orig.norm_wave
@@ -99,7 +99,7 @@ class Pipeline(PfsObject):
         parser.add_argument('--wave-to-air', action='store_true', help='Convert wavelengths to air.\n')
         parser.add_argument('--wave-to-vac', action='store_true', help='Convert wavelengths to vacuum.\n')
         
-        parser.add_argument('--resample', type=str, default='rebin', choices=['interp', 'rebin'], help='Flux resampler.\n')
+        parser.add_argument('--wave-resampler', type=str, default='rebin', choices=['interp', 'rebin'], help='Flux resampler.\n')
 
         parser.add_argument('--norm', type=str, default=None, help='Normalization method\n')
         parser.add_argument('--norm-wave', type=float, nargs=2, default=[4200, 6500], help='Normalization method\n')
@@ -130,11 +130,11 @@ class Pipeline(PfsObject):
         if self.wave is not None:
             self.wave, self.wave_edges, _ = self.get_wave_grid()
 
-        resampler = self.get_arg('resample', None, args)
+        resampler = self.get_arg('wave_resampler', None, args)
         if resampler == 'interp':
-            self.resampler = Interp1dResampler()
+            self.wave_resampler = Interp1dResampler()
         elif resampler == 'rebin' or resampler is None:
-            self.resampler = FluxConservingResampler()
+            self.wave_resampler = FluxConservingResampler()
         else:
             raise NotImplementedError()
         
@@ -265,7 +265,7 @@ class Pipeline(PfsObject):
     def run_step_resample(self, spec, **kwargs):
         if self.wave is not None:
             wave, wave_edges, _ = self.get_wave()
-            spec.apply_resampler(self.resampler, wave, wave_edges)
+            spec.apply_resampler(self.wave_resampler, wave, wave_edges)
 
             if self.wave_lin or self.wave_log:
                 spec.is_wave_regular = True
@@ -277,6 +277,9 @@ class Pipeline(PfsObject):
     def init_psf(self, spec):
 
         # TODO: differentiate based on log-wave binning
+        # TODO: how do we know that the wave vector is constant?
+
+        psf = None
 
         if self.conv_sigma is not None:
             psf = GaussPsf(sigma=self.conv_sigma)
@@ -306,9 +309,9 @@ class Pipeline(PfsObject):
                 psf.init_ip()
 
         # Precompute PCA for faster convolution
-        # TODO: how do we know that wave is constant?
-        size = psf.get_optimal_size(spec.wave)
-        self.psf = PcaPsf.from_psf(psf, spec.wave, size=size, truncate=5)
+        if psf is not None:
+            size = psf.get_optimal_size(spec.wave)
+            self.psf = PcaPsf.from_psf(psf, spec.wave, size=size, truncate=5)
 
     def run_step_convolution(self, spec, **kwargs):
         if not self.psf_initialized:

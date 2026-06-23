@@ -5,7 +5,7 @@ import multiprocessing
 
 from ...setup_logger import logger
 from pfs.ga.pfsspec.core.grid import GridEnumerator
-from pfs.ga.pfsspec.core.util.smartparallel import SmartParallel
+from pfs.ga.pfsspec.core.util import SmartParallel2
 from pfs.ga.pfsspec.core.io import Importer
 
 class GridReader(Importer):
@@ -64,7 +64,7 @@ class GridReader(Importer):
         grid = self.get_array_grid()
         slice = grid.get_slice()
         g = GridEnumerator(grid, s=slice, top=self.top, resume=resume)
-        with SmartParallel(verbose=True, parallel=self.parallel, threads=self.threads) as p:
+        with SmartParallel2(state=self, verbose=True, parallel=self.parallel, threads=self.threads) as p:
             for res in p.map(self.process_item, self.process_item_error, g):
                 self.store_item(res)
 
@@ -84,7 +84,10 @@ class GridReader(Importer):
 
         k = 0
         t = tqdm(total=len(files))
-        with SmartParallel(verbose=True, parallel=self.parallel, threads=self.threads) as p:
+        with SmartParallel2(
+            state=self.grid,
+            verbose=True, parallel=self.parallel, threads=self.threads) as p:
+
             for res in p.map(self.process_file, self.process_file_error, files):
                 self.store_item(res)
                 t.update(1)
@@ -92,9 +95,11 @@ class GridReader(Importer):
 
         logger.info('{} files loaded.'.format(k))
 
+    @staticmethod
     def process_item(self, i):
         raise NotImplementedError()
     
+    @staticmethod
     def process_item_error(self, ex, i):
         raise NotImplementedError()
 

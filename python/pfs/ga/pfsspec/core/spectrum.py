@@ -61,7 +61,7 @@ class Spectrum(PfsObject):
             self.mask = None
             self.weight = None
             self.cont = None
-            self.cont_fit = None
+            self.cont_model = None
             self.line = None                    # Lines only
 
             self.mask_bits = None               # Default mask bits for masking wrong pixels
@@ -110,7 +110,7 @@ class Spectrum(PfsObject):
             self.mask = safe_deep_copy(orig.mask)
             self.weight = safe_deep_copy(orig.weight)
             self.cont = safe_deep_copy(orig.cont)
-            self.cont_fit = safe_deep_copy(orig.cont_fit)
+            self.cont_model = safe_deep_copy(orig.cont_model)
             self.line = safe_deep_copy(orig.line)
 
             self.mask_bits = orig.mask_bits
@@ -159,7 +159,7 @@ class Spectrum(PfsObject):
                 'snr',
                 'mag',
                 'fiberid',
-                'cont_fit',
+                'cont_model',
                 'random_seed'] + list(self.aux_params.keys())
 
     def get_params(self):
@@ -373,7 +373,7 @@ class Spectrum(PfsObject):
         self.flux_sky, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_sky)
         self.flux_model, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_model)
         self.cont, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont)
-        self.cont_fit, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont_fit)
+        self.cont_model, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont_model)
         self.line, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.line)
         
         self.mask = resampler.resample_mask(self.wave, self.wave_edges, self.mask)
@@ -440,7 +440,7 @@ class Spectrum(PfsObject):
             self.mask = trim_vector(self.mask, mask)
             self.weight = trim_vector(self.weight, mask)
             self.cont = trim_vector(self.cont, mask)
-            self.cont_fit = trim_vector(self.cont_fit, mask)
+            self.cont_model = trim_vector(self.cont_model, mask)
        
     def zero_mask(self):
         self.flux[self.mask != 0] = 0
@@ -476,7 +476,7 @@ class Spectrum(PfsObject):
         self.flux_err = normalize_vector(self.flux_err)
         self.flux_sky = normalize_vector(self.flux_sky)
         self.cont = normalize_vector(self.cont)
-        self.cont_fit = normalize_vector(self.cont_fit)
+        self.cont_model = normalize_vector(self.cont_model)
 
         self.append_history('Normalized by continuum vector.')
 
@@ -493,7 +493,7 @@ class Spectrum(PfsObject):
         self.flux_err = denormalize_vector(self.flux_err)
         self.flux_sky = denormalize_vector(self.flux_sky)
         self.cont = denormalize_vector(self.cont)
-        self.cont_fit = denormalize_vector(self.cont_fit)
+        self.cont_model = denormalize_vector(self.cont_model)
 
         self.append_history('Denormalized by continuum vector.')
 

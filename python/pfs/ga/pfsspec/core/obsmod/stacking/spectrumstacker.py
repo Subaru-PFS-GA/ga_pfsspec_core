@@ -320,7 +320,8 @@ class SpectrumStacker():
         spec.mask = concatenate_vectors(lambda s: s.mask)
         spec.weight = concatenate_vectors(lambda s: s.weight)
         spec.cont = concatenate_vectors(lambda s: s.cont)
-        spec.cont_fit = concatenate_vectors(lambda s: s.cont_fit)
+        spec.cont_model = concatenate_vectors(lambda s: s.cont_model)
+        spec.line = concatenate_vectors(lambda s: s.line)
 
         if self.trace is not None:
             self.trace.on_coadd_finish_merged(spec)

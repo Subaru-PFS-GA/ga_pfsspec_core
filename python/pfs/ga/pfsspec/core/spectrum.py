@@ -169,7 +169,7 @@ class Spectrum(PfsObject):
                 'snr',
                 'mag',
                 'fiberid',
-                'cont_fit',
+                'cont_model',
                 'random_seed'] + list(self.aux_params.keys())
 
     def get_params(self):
@@ -444,7 +444,7 @@ class Spectrum(PfsObject):
             self.mask = trim_vector(self.mask, mask)
             self.weight = trim_vector(self.weight, mask)
             self.cont = trim_vector(self.cont, mask)
-            self.cont_fit = trim_vector(self.cont_fit, mask)
+            self.cont_model = trim_vector(self.cont_model, mask)
        
     def zero_mask(self):
         self.flux[self.mask != 0] = 0

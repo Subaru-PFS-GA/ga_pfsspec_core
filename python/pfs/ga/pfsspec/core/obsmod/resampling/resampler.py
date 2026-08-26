@@ -33,6 +33,10 @@ class Resampler(PfsObject):
 
     def resample_flux(self, wave, wave_edges, value, error=None, mask=None, target_wave=None, target_wave_edges=None):
         raise NotImplementedError()
+
+    def resample_line(self, wave, wave_edges, line, line_err=None, mask=None,
+                      target_wave=None, target_wave_edges=None):
+        raise NotImplementedError()
    
     def resample_mask(self, wave, wave_edges, mask, target_wave=None, target_wave_edges=None):
         

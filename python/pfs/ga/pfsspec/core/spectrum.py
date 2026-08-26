@@ -22,6 +22,10 @@ class Spectrum(PfsObject):
     MASK_EXTRAPOLATED = 0x40000             # Values are extrapolated
     MASK_ANY = 0xEFFFFFFF                   # All bits (signed int)
 
+    OBSERVED_VECTORS = [ 'flux', 'flux_err', 'flux_sky' ]
+    MODEL_VECTORS = [ 'flux_model', 'cont' ]
+    LINE_VECTORS = [ 'line', 'line_err', 'line_model' ]
+
     def __init__(self, orig=None):
         super().__init__(orig=orig)
         
@@ -53,19 +57,22 @@ class Spectrum(PfsObject):
             self.wave = None
             self.wave_edges = None
             self.flux = None                    # Flux (+noise when frozen)
-            self.flux_model = None              # Flux (model, when noise is frozen)
             self.flux_err = None                # Flux error (sigma, not squared)
             self.flux_sky = None                # Background flux (sky + moon, no detector)
-            self.flux_corr = None
+            self.flux_corr = None               # Flux correction vector, flux_corrected = flux / flux_corr
+            self.flux_model = None              # Flux (model, when noise is frozen)
             self.covar = None
             self.mask = None
             self.weight = None
-            self.cont = None
-            self.cont_fit = None
-            self.line = None                    # Lines only
+            self.cont = None                    # Continuum model
+            self.line = None                    # Continuum normalized flux
+            self.line_err = None                # Error of the continuum normalized flux (sigma, not squared
+            self.line_model = None              # Model of the continuum normalized flux
 
             self.mask_bits = None               # Default mask bits for masking wrong pixels
             self.mask_flags = None              # Dict with meaning of mask bits
+
+            self.cont_fit = None                # Continuum model parameters
 
             self.resolution = None
             self.is_wave_regular = None
@@ -102,19 +109,22 @@ class Spectrum(PfsObject):
             self.wave = safe_deep_copy(orig.wave)
             self.wave_edges = safe_deep_copy(orig.wave_edges)
             self.flux = safe_deep_copy(orig.flux)
-            self.flux_model = safe_deep_copy(orig.flux_model)
             self.flux_err = safe_deep_copy(orig.flux_err)
             self.flux_sky = safe_deep_copy(orig.flux_sky)
             self.flux_corr = safe_deep_copy(orig.flux_corr)
+            self.flux_model = safe_deep_copy(orig.flux_model)
             self.covar = safe_deep_copy(orig.covar)
             self.mask = safe_deep_copy(orig.mask)
             self.weight = safe_deep_copy(orig.weight)
             self.cont = safe_deep_copy(orig.cont)
-            self.cont_fit = safe_deep_copy(orig.cont_fit)
             self.line = safe_deep_copy(orig.line)
+            self.line_err = safe_deep_copy(orig.line_err)
+            self.line_model = safe_deep_copy(orig.line_model)
 
             self.mask_bits = orig.mask_bits
             self.mask_flags = orig.mask_flags
+
+            self.cont_fit = safe_deep_copy(orig.cont_fit)
 
             self.resolution = orig.resolution
             self.is_wave_regular = orig.is_wave_regular
@@ -270,9 +280,9 @@ class Spectrum(PfsObject):
         if mask1 is None and mask2 is None:
             return None
         elif mask1 is not None and mask2 is None:
-            return mask1
+            return Spectrum.get_mask_as_int(wave, mask1, bits=bits1)
         elif mask1 is None and mask2 is not None:
-            return mask2
+            return Spectrum.get_mask_as_int(wave, mask2, bits=bits2)
         else:
             if mask1.dtype == bool and mask2.dtype == bool:
                 return mask1 | mask2
@@ -373,8 +383,8 @@ class Spectrum(PfsObject):
         self.flux_sky, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_sky)
         self.flux_model, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_model)
         self.cont, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont)
-        self.cont_fit, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont_fit)
-        self.line, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.line)
+        self.line, self.line_err, _ = resampler.resample_line(self.wave, self.wave_edges, self.line, self.line_err)
+        self.line_model, _, _ = resampler.resample_line(self.wave, self.wave_edges, self.line_model)
         
         self.mask = resampler.resample_mask(self.wave, self.wave_edges, self.mask)
         self.weight = resampler.resample_weight(self.wave, self.wave_edges, self.weight)
@@ -397,7 +407,7 @@ class Spectrum(PfsObject):
 
     #endregion
 
-    def apply_extinction(self, curve, ebv):
+    def apply_extinction(self, curve, ebv, observed_only=False, model_only=False):
         """
         Apply an extinction curve to the spectrum.
         The curve is in units of magnitudes per unit E(B-V).
@@ -405,13 +415,7 @@ class Spectrum(PfsObject):
         
         ext = 10 ** (-0.4 * curve * ebv)
 
-        self.flux = ext * self.flux
-        if self.flux_err is not None:
-            self.flux_err = ext * self.flux_err
-        if self.flux_sky is not None:
-            self.flux_sky = ext * self.flux_sky
-        if self.cont is not None:
-            self.cont = ext * self.cont
+        self.multiply(ext, observed_only=observed_only, model_only=model_only)
 
         self.append_history(f'Applied extinction with E(B-V)={ebv}.')
 
@@ -449,60 +453,48 @@ class Spectrum(PfsObject):
         if self.flux_sky is not None:
             self.flux_sky[self.mask != 0] = 0
 
-    def multiply(self, a, silent=True):
-        self.flux = a * self.flux
-        if self.flux_err is not None:
+    def multiply(self, a, observed_only=False, model_only=False, silent=True):
+        
+        if not model_only:        
+            self.flux = a * self.flux
+        
+        if not model_only and self.flux_err is not None:
             self.flux_err = a * self.flux_err
-        if self.flux_sky is not None:
+        
+        if not model_only and self.flux_sky is not None:
             self.flux_sky = a * self.flux_sky
-        if self.cont is not None:
+        
+        if not observed_only and self.flux_model is not None:
+            self.flux_model = a * self.flux_model
+
+        if not observed_only and self.cont is not None:
             self.cont = a * self.cont
 
         # TODO: what if the multiplier is a vector that contains NaNs?
         #       should we update the mask in that case?
 
-        self.append_history(f'Multiplied by {a}.')
+        self.append_history(f'Multiplied by {a} with observed_only={observed_only} and model_only={model_only}.')
         
-    def normalize(self, model):
+    def normalize(self, model, observed_only=False, model_only=False, silent=True):
         """
         Normalize the spectrum flux values and errors by a vector.
         """
 
-        def normalize_vector(data):
-            return data / model if data is not None else None
+        self.multiply(1.0 / model, observed_only=observed_only, model_only=model_only, silent=silent)
 
-        self.flux = normalize_vector(self.flux)
-        self.flux_model = normalize_vector(self.flux_model)
-        self.flux_err = normalize_vector(self.flux_err)
-        self.flux_sky = normalize_vector(self.flux_sky)
-        self.cont = normalize_vector(self.cont)
-        self.cont_fit = normalize_vector(self.cont_fit)
-
-        self.append_history('Normalized by continuum vector.')
-
-    def denormalize(self, model):
+    def denormalize(self, model, observed_only=False, model_only=False, silent=True):
         """
         Denormalize the spectrum flux values and errors by a vector.
         """
 
-        def denormalize_vector(data):
-            return data * model if data is not None else None
-        
-        self.flux = denormalize_vector(self.flux)
-        self.flux_model = denormalize_vector(self.flux_model)
-        self.flux_err = denormalize_vector(self.flux_err)
-        self.flux_sky = denormalize_vector(self.flux_sky)
-        self.cont = denormalize_vector(self.cont)
-        self.cont_fit = denormalize_vector(self.cont_fit)
+        self.multiply(model, observed_only=observed_only, model_only=model_only, silent=silent)
 
-        self.append_history('Denormalized by continuum vector.')
-
-    def normalize_at(self, lam, value=1.0):
+    def normalize_at(self, lam, value=1.0, observed_only=False, model_only=False):
         idx = np.digitize(lam, self.wave)
         flux = self.flux[idx]
-        self.multiply(value / flux)
+        self.multiply(value / flux, observed_only=observed_only, model_only=model_only)
 
-    def normalize_in(self, lam, func=np.median, value=1.0):
+    def normalize_in(self, lam, func=np.median, value=1.0, observed_only=False, model_only=False):
         if type(lam[0]) is float:
             # single range
             idx = np.digitize(lam, self.wave)
@@ -517,11 +509,11 @@ class Spectrum(PfsObject):
         if fl.shape[0] < 2:
             raise Exception('Cannot get wavelength interval')
         fl = func(fl)
-        self.multiply(value / fl)
+        self.multiply(value / fl, observed_only=observed_only, model_only=model_only)
 
         self.append_history(f'Normalized to unit flux within {lam} using {func.__name__}.')
 
-    def normalize_to_mag(self, filt, mag):
+    def normalize_to_mag(self, filt, mag, observed_only=False, model_only=False):
         try:
             m = self.synth_mag(filt)
         except Exception as ex:
@@ -531,12 +523,12 @@ class Spectrum(PfsObject):
         DM = mag - m
         D = 10 ** (DM / 5)
 
-        self.multiply(1 / D**2)
+        self.multiply(1 / D**2, observed_only=observed_only, model_only=model_only)
         self.mag = mag
 
-    def normalize_by_continuum(self):
+    def normalize_by_continuum(self, observed_only=False, model_only=False):
         self.cont_model = self.cont.copy()             # Save for later
-        self.multiply(1.0 / self.cont)
+        self.multiply(1.0 / self.cont, observed_only=observed_only, model_only=model_only)
 
         self.append_history('Normalized by continuum vector.')
 
@@ -562,7 +554,7 @@ class Spectrum(PfsObject):
 
         return self.snr
 
-    def redden(self, extval=None, R_V=3.1):
+    def redden(self, extval=None, R_V=3.1, observed_only=False, model_only=False):
         extval = extval or self.ext
         self.ext = extval
 
@@ -575,12 +567,7 @@ class Spectrum(PfsObject):
 
         factor = 10.0 ** (-0.4 * A_lambda)
 
-        if self.flux is not None:
-            self.flux = factor * self.flux
-        if self.flux_err is not None:
-            self.flux_err = factor * self.flux_err
-        if self.cont is not None:
-            self.cont = factor * self.cont
+        self.multiply(factor, observed_only=observed_only, model_only=model_only)
 
         self.append_history(f'Applied reddening of {extval} using `mwavg`.')
         
@@ -658,11 +645,20 @@ class Spectrum(PfsObject):
         if self.flux_err is not None:
             error.append(self.flux_err[idx])
 
+        if self.flux_sky is not None:
+            error.append(self.flux_sky[idx])
+
         if self.flux_model is not None:
             flux.append(self.flux_model[idx])
 
         if self.line is not None:
             flux.append(self.line[idx])
+
+        if self.line_err is not None:
+            error.append(self.line_err[idx])
+
+        if self.line_model is not None:
+            flux.append(self.line_model[idx])
 
         if isinstance(psf, Psf):
             w, flux, error, shift = psf.convolve(wave, values=flux, errors=error, size=size, normalize=True)
@@ -677,11 +673,20 @@ class Spectrum(PfsObject):
         if self.flux_err is not None:
             self.flux_err = set_array(self.flux_err, error.pop(0))
 
+        if self.flux_sky is not None:
+            self.flux_sky = set_array(self.flux_sky, flux.pop(0))
+
         if self.flux_model is not None:
             self.flux_model = set_array(self.flux_model, flux.pop(0))
 
         if self.line is not None:
             self.line = set_array(self.line, flux.pop(0))
+
+        if self.line_err is not None:
+            self.line_err = set_array(self.line_err, error.pop(0))
+
+        if self.line_model is not None:
+            self.line_model = set_array(self.line_model, flux.pop(0))
 
         # TODO: try to estimate the resolution or give name to PSF to be able to distinguish
         self.append_history(f'Convolved with PSF of type `{type(psf).__name__}` with width of {2 * shift + 1}.')

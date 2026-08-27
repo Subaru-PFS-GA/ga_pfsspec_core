@@ -36,7 +36,44 @@ class Resampler(PfsObject):
 
     def resample_line(self, wave, wave_edges, line, line_err=None, mask=None,
                       target_wave=None, target_wave_edges=None):
-        raise NotImplementedError()
+
+        target_wave = target_wave if target_wave is not None else self.target_wave
+        target_wave_edges = target_wave_edges if target_wave_edges is not None else self.target_wave_edges
+
+        if line is None:
+            ip_value = None
+            ip_mask = None
+        else:
+            ip = interp1d(wave, line, kind='linear', assume_sorted=True, bounds_error=False, fill_value=(np.nan, np.nan))
+            ip_value = ip(target_wave)
+            ip_mask = ~np.isnan(ip_value) & (wave[0] <= target_wave) & (target_wave <= wave[-1])
+
+        if line_err is None:
+            ip_error = None
+        else:
+            ip = interp1d(wave, line_err, kind='nearest', assume_sorted=True, bounds_error=False, fill_value=(np.nan, np.nan))
+            ip_error = ip(target_wave)
+
+        return ip_value, ip_error, ip_mask
+
+    def resample_function(self, wave, wave_edges, func, mask=None, target_wave=None, target_wave_edges=None):
+        """
+        Interpolate a simple function, such as the flux correction vector or the flux extinction curve.
+        This is a simple 1D interpolation of the function values at the target wavelengths.
+        """
+
+        target_wave = target_wave if target_wave is not None else self.target_wave
+        target_wave_edges = target_wave_edges if target_wave_edges is not None else self.target_wave_edges
+
+        if func is None:
+            ip_value = None
+            ip_mask = None
+        else:
+            ip = interp1d(wave, func, kind='linear', assume_sorted=True, bounds_error=False, fill_value=(np.nan, np.nan))
+            ip_value = ip(target_wave)
+            ip_mask = ~np.isnan(ip_value) & (wave[0] <= target_wave) & (target_wave <= wave[-1])
+
+        return ip_value, ip_mask
    
     def resample_mask(self, wave, wave_edges, mask, target_wave=None, target_wave_edges=None):
         

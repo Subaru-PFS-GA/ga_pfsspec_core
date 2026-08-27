@@ -61,6 +61,7 @@ class Spectrum(PfsObject):
             self.flux_sky = None                # Background flux (sky + moon, no detector)
             self.flux_corr = None               # Flux correction vector, flux_corrected = flux / flux_corr
             self.flux_model = None              # Flux (model, when noise is frozen)
+            self.flux_ext = None                # Extinction model
             self.covar = None
             self.mask = None
             self.weight = None
@@ -113,6 +114,7 @@ class Spectrum(PfsObject):
             self.flux_sky = safe_deep_copy(orig.flux_sky)
             self.flux_corr = safe_deep_copy(orig.flux_corr)
             self.flux_model = safe_deep_copy(orig.flux_model)
+            self.flux_ext = safe_deep_copy(orig.flux_ext)
             self.covar = safe_deep_copy(orig.covar)
             self.mask = safe_deep_copy(orig.mask)
             self.weight = safe_deep_copy(orig.weight)
@@ -382,6 +384,8 @@ class Spectrum(PfsObject):
         self.flux, self.flux_err, mask = resampler.resample_flux(self.wave, self.wave_edges, self.flux, self.flux_err)
         self.flux_sky, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_sky)
         self.flux_model, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_model)
+        self.flux_corr, _ = resampler.resample_function(self.wave, self.wave_edges, self.flux_corr)
+        self.flux_ext, _ = resampler.resample_function(self.wave, self.wave_edges, self.flux_ext)
         self.cont, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont)
         self.line, self.line_err, _ = resampler.resample_line(self.wave, self.wave_edges, self.line, self.line_err)
         self.line_model, _, _ = resampler.resample_line(self.wave, self.wave_edges, self.line_model)
@@ -407,17 +411,39 @@ class Spectrum(PfsObject):
 
     #endregion
 
-    def apply_extinction(self, curve, ebv, observed_only=False, model_only=False):
+    def apply_extinction(self, curve=None, ebv=None, observed_only=False, model_only=False):
         """
         Apply an extinction curve to the spectrum.
         The curve is in units of magnitudes per unit E(B-V).
         """
         
+        ebv = self.ext if ebv is None else ebv
+        curve = self.flux_ext if curve is None else curve
+
+        if ebv is None or curve is None:
+            raise ValueError("Both extinction curve and E(B-V) must be provided.")
+
         ext = 10 ** (-0.4 * curve * ebv)
 
         self.multiply(ext, observed_only=observed_only, model_only=model_only)
 
         self.append_history(f'Applied extinction with E(B-V)={ebv}.')
+
+    def correct_extinction(self, curve=None, ebv=None, observed_only=False, model_only=False):
+        """
+        Correct the spectrum for extinction using the given curve and E(B-V) value.
+        """
+
+        ebv = self.ext if ebv is None else ebv
+        curve = self.flux_ext if curve is None else curve
+
+        if ebv is None or curve is None:
+            raise ValueError("Both extinction curve and E(B-V) must be provided.")
+
+        ext = 10 ** (-0.4 * curve * ebv)
+
+        self.multiply(1.0 / ext, observed_only=observed_only, model_only=model_only)
+        self.append_history(f'Corrected extinction with E(B-V)={ebv}.')
 
     def trim_wave(self, wlim):
         """
@@ -455,7 +481,7 @@ class Spectrum(PfsObject):
 
     def multiply(self, a, observed_only=False, model_only=False, silent=True):
         
-        if not model_only:        
+        if not model_only and self.flux is not None:        
             self.flux = a * self.flux
         
         if not model_only and self.flux_err is not None:

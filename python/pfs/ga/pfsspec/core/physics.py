@@ -159,8 +159,16 @@ class Physics():
         return d * 3.08567758128e19
 
     @staticmethod
-    def vel_to_z(vel):
-        return vel * 1e3 / Physics.c
+    def vel_to_z(v, v_err=MISSING):
+        z = v * 1e3 / Physics.c
+        if v_err is not MISSING:
+            if v_err is not None:
+                z_err = v_err * 1e3 / Physics.c
+                return z, z_err
+            else:
+                return z, None
+        else:
+            return z
 
     @staticmethod
     def z_to_vel(vel):

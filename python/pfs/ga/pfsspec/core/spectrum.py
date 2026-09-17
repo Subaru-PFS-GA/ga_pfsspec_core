@@ -848,6 +848,9 @@ class Spectrum(PfsObject):
         
     def cont_in_unit(self, unit):
         return self._flux_in_unit(self.wave, self.cont, unit)
+    
+    def sky_in_unit(self, unit):
+        return self._flux_in_unit(self.wave, self.sky, unit)
 
     def model_in_unit(self, unit):
         return self._flux_in_unit(self.wave, self.flux_model, unit)

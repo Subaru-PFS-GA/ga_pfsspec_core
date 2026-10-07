@@ -830,7 +830,7 @@ class Spectrum(PfsObject):
 
         if flux is None:
             return None
-        elif unit in [ 'flam', 'erg s-1 cm-2 A-1' ]:
+        elif unit in [ 'flam', 'erg s-1 cm-2 A-1', 'cgs_A' ]:
             return flux
         elif unit in [ 'fnu', 'nJy', 'Jy', 'erg s-1 cm-2 Hz-1']:
             flux = Physics.flam_to_fnu(wave, flux)
@@ -840,6 +840,8 @@ class Spectrum(PfsObject):
                 return conv(1e23, flux)
             elif unit == 'fnu' or unit == 'erg s-1 cm-2 Hz-1':
                 return flux
+        elif unit in [ 'ADU' ]:
+            return flux
         else:
             raise NotImplementedError()
         

@@ -55,6 +55,12 @@ def red_line(**kwargs):
 def blue_line(**kwargs):
     return color_line('blue', **kwargs)
 
+def green_line(**kwargs):
+    return color_line('green', **kwargs)
+
+def orange_line(**kwargs):
+    return color_line('orange', **kwargs)
+
 def lightgray_line(**kwargs):
     return color_line('lightgray', **kwargs)
 

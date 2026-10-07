@@ -9,9 +9,9 @@ class FluxAxis(DiagramAxis):
         else:
             self.__unit = unit or orig.__unit
 
-        if self.__unit == 'nJy':
+        if self.__unit in [ 'fnu', 'nJy' ]:
             self.label = r'$F_\nu$ [nJy]'
-        elif self.__unit == 'cgs_A':
+        elif self.__unit in [ 'flam', 'erg s-1 cm-2 A-1', 'cgs_A']:
             self.label = r'$F_\lambda$ [erg s$^{-1}$ c$^{-2}$ $\AA^{-1}$]'
         elif self.__unit == 'ADU':
             self.label = r'$F$ [ADU]'

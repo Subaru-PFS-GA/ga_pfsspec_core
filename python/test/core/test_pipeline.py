@@ -15,7 +15,7 @@ class TestPipeline(TestBase):
         p.wave_log = True
         
         s = Spectrum()
-        s.wave, s.wave_edges = p.get_wave_grid()
+        s.wave, s.wave_edges, _ = p.get_wave_grid()
         s.flux = np.random.uniform(0.8, 1.2, size=s.wave.shape)
         
         return s
@@ -60,7 +60,7 @@ class TestPipeline(TestBase):
         p.wave_lin = True
         p.wave_log = False
 
-        centers, edges = p.get_wave_grid()
+        centers, edges, _ = p.get_wave_grid()
         self.assertEqual((3000,), centers.shape)
         self.assertEqual((2, 3000), edges.shape)
 
@@ -102,7 +102,7 @@ class TestPipeline(TestBase):
 
         # Starting from redshift 0
         s = self.get_spectrum()
-        p.run_step_redshift(s)
+        p.run_step_redshift(s, z=0.001)
         self.assertEqual(0.001, s.redshift)
 
         s = self.get_spectrum()
@@ -112,14 +112,14 @@ class TestPipeline(TestBase):
         # Partially initialized spectrum
         s = self.get_spectrum()
         s.wave_edges = None
-        p.run_step_redshift(s)
+        p.run_step_redshift(s, redshift=0.001)
         self.assertEqual(0.001, s.redshift)
 
         # Starting from non-zero redshift
         s = self.get_spectrum()
         s.redshift = 0.001
         try:
-            p.run_step_redshift(s)
+            p.run_step_redshift(s, redshift=0.002)
             self.fail()
         except ValueError:
             pass
@@ -129,6 +129,6 @@ class TestPipeline(TestBase):
         p.wave_resampler = FluxConservingResampler()
         w = np.linspace(3500, 7500, 1001)
         p.wave_edges = np.stack([w[:-1], w[1:]])
-        p.wave = 0.5 * (p.wave_edges[1:] + p.wave_edges[:-1])
+        p.wave = 0.5 * (p.wave_edges[0] + p.wave_edges[1])
         s = self.get_spectrum()
         p.run_step_resample(s)

@@ -9,43 +9,43 @@ class TestArgumentParser(TestBase):
         parser = ArgumentParser()
 
         paths = parser._get_config_paths([])
-        self.assertIsNone(paths)
+        self.assertIsNone(paths['config'])
 
         paths = parser._get_config_paths(['--other'])
-        self.assertIsNone(paths)
+        self.assertIsNone(paths['config'])
 
         paths = parser._get_config_paths(['--other a b'])
-        self.assertIsNone(paths)
+        self.assertIsNone(paths['config'])
         
         paths = parser._get_config_paths(['--config'])
-        self.assertEqual([], paths)
+        self.assertEqual([], paths['config'])
 
         paths = parser._get_config_paths('--config a'.split(' '))
-        self.assertEqual(['a'], paths)
+        self.assertEqual(['a'], paths['config'])
         
         paths = parser._get_config_paths('--config a b'.split(' '))
-        self.assertEqual(['a', 'b'], paths)
+        self.assertEqual(['a', 'b'], paths['config'])
 
         paths = parser._get_config_paths('--config a b --other'.split(' '))
-        self.assertEqual(['a', 'b'], paths)
+        self.assertEqual(['a', 'b'], paths['config'])
 
         paths = parser._get_config_paths('--config a b -o'.split(' '))
-        self.assertEqual(['a', 'b'], paths)
+        self.assertEqual(['a', 'b'], paths['config'])
 
         paths = parser._get_config_paths('--config a b --other c d'.split(' '))
-        self.assertEqual(['a', 'b'], paths)
+        self.assertEqual(['a', 'b'], paths['config'])
 
         paths = parser._get_config_paths('--config --other c d'.split(' '))
-        self.assertEqual([], paths)
+        self.assertEqual([], paths['config'])
 
         paths = parser._get_config_paths('--other c d --config'.split(' '))
-        self.assertEqual([], paths)
+        self.assertEqual([], paths['config'])
 
         paths = parser._get_config_paths('--other c d --config a'.split(' '))
-        self.assertEqual(['a'], paths)
+        self.assertEqual(['a'], paths['config'])
 
         paths = parser._get_config_paths('--other c d --config a b'.split(' '))
-        self.assertEqual(['a', 'b'], paths)
+        self.assertEqual(['a', 'b'], paths['config'])
 
         paths = parser._get_config_paths('--other c d --config a b --other'.split(' '))
-        self.assertEqual(['a', 'b'], paths)
+        self.assertEqual(['a', 'b'], paths['config'])

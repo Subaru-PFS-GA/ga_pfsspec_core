@@ -34,10 +34,12 @@ class PfsObject():
     def __init__(self, orig=None):
         self.jsonomit = set([
             'jsonomit',
+            'random_state',
+            'random_seed',
             'file',
             'filename',
             'fileformat',
-            'filedata,'
+            'filedata',
             'hdf5file'
         ])
 

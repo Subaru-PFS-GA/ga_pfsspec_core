@@ -188,7 +188,8 @@ class Script():
             return tuple([Script.substitute_env_vars(d, vars) for d in data])
         elif isinstance(data, str):
             for k in vars:
-                data = data.replace(vars[k], '${' + k + '}')
+                if vars[k] != '':
+                    data = data.replace(vars[k], '${' + k + '}')
             return data
         else:
             return data

@@ -59,9 +59,9 @@ class TestArrayGrid(TestBase):
 
         if add_args:
             args = {
-                'c': [ 10, 20, 21 ],
+                'c': [ 10, 20 ],
                 'c_dist': [ 'normal', '0', '2' ],
-                'd': [ 11, 12, 3 ],
+                'd': [ 11, 12 ],
                 'd_dist': [ 'uniform' ],
             }
             sampler.init_from_args(None, args)

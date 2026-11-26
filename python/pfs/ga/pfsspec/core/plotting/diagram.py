@@ -112,7 +112,7 @@ class Diagram():
         return l
     
     def errorbar(self, ax: plt.Axes, x, y, xerr=None, yerr=None, fmt=None, mask=None, s=None, **kwargs):
-        style = styles.thin_line(**kwargs)
+        style = styles.solid_line(**kwargs)
 
         s = s if s is not None else np.s_[:]
         mask = mask if mask is not None else np.s_[:]

@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt
@@ -9,58 +10,50 @@ from .diagram import Diagram
 from .specaxis import SpecAxis
 from .fluxaxis import FluxAxis
 from . import styles
+from .spectrumplotoptions import SpectrumPlotOptions
 
 class SpectrumPlot(Diagram):
 
     Z_ORDER_MASKED_FLUX = 2.0
     Z_ORDER_FLUX_ERR = 2.1
     Z_ORDER_FLUX = 2.5
-    Z_ORDER_CONT = 2.6
+    Z_ORDER_MODEL = 2.6
     Z_ORDER_MASK = 2.7
     Z_ORDER_SHADE = 2.8
 
-    def __init__(self, ax: plt.Axes = None, diagram_axes=None,
-                 title=None,
-                 plot_mask=None, plot_flux=None, plot_flux_err=None,
-                 plot_cont=None,
-                 plot_model=None,
-                 plot_residual=None,
-                 print_snr=None,
-                 flux_calibrated=True,
-                 orig=None):
-        
-        if diagram_axes is None:
-            if flux_calibrated:
-                diagram_axes = [SpecAxis('nm'), FluxAxis('nJy')]
-            else:
-                diagram_axes = [SpecAxis('nm'), FluxAxis('ADU')]
-        
-        super().__init__(ax, title=title, diagram_axes=diagram_axes, orig=orig)
+    def __init__(
+            self,
+            ax: plt.Axes = None,
+            diagram_axes = None,
+            title = None,
+            options = None,
+            orig=None):
 
         if not isinstance(orig, SpectrumPlot):
-            self.plot_mask = plot_mask if plot_mask is not None else False
-            self.plot_flux = plot_flux if plot_flux is not None else True
-            self.plot_flux_err = plot_flux_err if plot_flux_err is not None else False
-            self.plot_cont = plot_cont if plot_cont is not None else False
-            self.plot_model = plot_model if plot_model is not None else False
-            self.plot_residual = plot_residual if plot_residual is not None else False
-            self.print_snr = print_snr if print_snr is not None else False
+            self.options = options if options is not None else SpectrumPlotOptions.fluxed_spectrum()
 
             self.auto_limits_mask_min = 10              # Minimum number of unmasked pixels
             self.auto_limits_flux_quantile = 0.95
+            self.auto_limits_err_quantile = 0.95
+            self.auto_limits_residual_quantile = 0.95
             self.auto_limits_error_max = 0.5
         else:
-            self.plot_mask = plot_mask if plot_mask is not None else orig.plot_mask
-            self.plot_flux = plot_flux if plot_flux is not None else orig.plot_flux
-            self.plot_flux_err = plot_flux_err if plot_flux_err is not None else orig.plot_flux_err
-            self.plot_cont = plot_cont if plot_cont is not None else orig.plot_cont
-            self.plot_model = plot_model if plot_model is not None else orig.plot_model
-            self.plot_residual = plot_residual if plot_residual is not None else orig.plot_residual
-            self.print_snr = print_snr if print_snr is not None else orig.print_snr
+            self.options = options if options is not None else orig.options
 
             self.auto_limits_mask_min = orig.auto_limits_mask_min
             self.auto_limits_flux_quantile = orig.auto_limits_flux_quantile
+            self.auto_limits_err_quantile = orig.auto_limits_err_quantile
+            self.auto_limits_residual_quantile = orig.auto_limits_residual_quantile
             self.auto_limits_error_max = orig.auto_limits_error_max
+
+        if diagram_axes is None:
+            if self.options.flux_calibrated:
+                diagram_axes = [SpecAxis('AA'), FluxAxis('flam')]
+            else:
+                # diagram_axes = [SpecAxis('nm'), FluxAxis('ADU')]
+                diagram_axes = [SpecAxis('AA'), FluxAxis('ADU')]
+        
+        super().__init__(ax, title=title, diagram_axes=diagram_axes, orig=orig)
 
         self._mask_ax = None
 
@@ -69,256 +62,186 @@ class SpectrumPlot(Diagram):
     def _validate(self):
         pass
 
-    def get_limits(self, wave, flux, /, flux_err=None, mask=None, plot_residual=False):
-        mask = mask if mask is not None else np.full_like(flux, True, dtype=bool)
-        mask &= ~np.isnan(flux) & ~np.isnan(wave)
-        if flux_err is not None:
-            mask &= (flux_err / flux < self.auto_limits_error_max)
+    def _get_limits(
+            self,
+            wave,
+            mask, /,
+            scale_to_flux = [],
+            scale_to_err = [],
+            scale_to_line = [],
+            scale_to_residual = []):
+        
+        mask = mask if mask is not None else np.full_like(wave, True, dtype=bool)
+        mask &= np.isfinite(wave)
+        
+        wmin = None
+        wmax = None
+        fmin = None
+        fmax = None
+
+        def safe_min(a, b):
+            if a is None:
+                return b
+            if b is None:
+                return a
+            return min(a, b)
+
+        def safe_max(a, b):
+            if a is None:
+                return b
+            if b is None:
+                return a
+            return max(a, b)
         
         if np.sum(mask) >= self.auto_limits_mask_min:
-            wmin, wmax = np.quantile(wave[~np.isnan(wave)], (0.0, 1.0))
+            fmin = None
+            fmax = None
+
+            for flux in scale_to_flux:
+                mask &= np.isfinite(flux)
+                q = np.quantile(flux[mask], self.auto_limits_flux_quantile)
+                offset = 2 * (1 - self.auto_limits_flux_quantile)
+                fmin = safe_min(fmin, -offset * q)
+                fmax = safe_max(fmax, (1 + offset) * q)
+
+            for err in scale_to_err:
+                mask &= np.isfinite(err)
+                q = np.quantile(err[mask], self.auto_limits_err_quantile)
+                offset = 2 * (1 - self.auto_limits_err_quantile)
+                fmin = safe_min(fmin, -offset * q)
+                fmax = safe_max(fmax, (1 + offset) * q)
+
+            # Continuum-normalized spectra
+            for line in scale_to_line:
+                fmin = safe_min(fmin, -0.1)
+                fmax = safe_max(fmax, 1.1)
+
+            for res in scale_to_residual:
+                mask &= np.isfinite(res)
+                q = np.quantile(np.abs(res[mask]), self.auto_limits_residual_quantile)
+                offset = 2 * (1 - self.auto_limits_residual_quantile)
+
+                # Use symmetric limits for plotting the residual
+                fmax = safe_max(fmax, (1 + offset) * q)
+                fmin = -fmax
+                
+
+        if np.sum(mask) >= self.auto_limits_mask_min:
+            wmin, wmax = np.quantile(wave[mask], (0.0, 1.0))
             offset = (wmax - wmin) * 0.05
             wmin -= offset
             wmax += offset
-
-            q = np.quantile(flux[mask], self.auto_limits_flux_quantile)
-            offset = 2 * (1 - self.auto_limits_flux_quantile)
-
-            if not plot_residual:
-                # TODO: This works well with noisy spectra but what if we
-                #       plot a template?
-                fmin = -offset * q
-                fmax = (1 + offset) * q
-            else:
-                fmin = -(1 + offset) * q
-                fmax = (1 + offset) * q
-        else:
-            wmin = None
-            wmax = None
-            fmin = None
-            fmax = None
 
         return wmin, wmax, fmin, fmax
     
     def _get_wave_mask(self, spectrum, wlim):
         if wlim is not None:
-            wnm, _ = spectrum.wave_in_unit('nm')
+            wnm, _ = spectrum.wave_in_unit(self.axes[0].unit)
             wave_mask = (wnm >= wlim[0]) & (wnm <= wlim[1])
         else:
             wave_mask = np.full_like(spectrum.wave, True, dtype=bool)
 
         return wave_mask
-    
-    def _plot_spectrum(self, wave, flux, flux_err, cont, model, mask, /, 
-                       style={},
-                       mask_bits=None, mask_flags=None,
-                       snr=None,
-                       plot_flux=None, plot_flux_err=None,
-                       plot_cont=None,
-                       plot_model=None,
-                       plot_residual=None,
-                       plot_mask=None, plot_nan=None,
-                       print_snr=None,
-                       s=None,
-                       auto_limits=False):
 
-        """
-        Plot a spectrum, an optionally the flux error, continuum or mask.
-
-        Parameters
-        ----------
-        wave : numpy.ndarray
-            Wavelength array.
-        flux : numpy.ndarray
-            Flux array.
-        flux_err : numpy.ndarray
-            Flux error array.
-        cont : numpy.ndarray
-            Continuum array.
-        model : numpy.ndarray
-            Best fit model array.
-        mask : numpy.ndarray
-            Mask array. Boolean or integer.
-        style : dict
-            Style dictionary.
-        mask_bits : int
-            Mask bits to treat as masked pixels. If None, all non-zero values are
-            treated as masked.
-        plot_flux : bool
-            Plot the flux vector.
-        plot_flux_err : bool
-            Plot the flux error vector.
-        plot_cont : bool
-            Plot the continuum vector.
-        plot_residual : bool
-            Assume that the flux vector is a residual. Limits of the y-axis will
-            be set symmetrically around zero.
-        plot_mask : bool
-            Plot the mask bits.
-        plot_nan : bool
-            Plot a dot where NaN values are present.
-        s : slice
-            Slice to apply to the vectors.
-        auto_limits : bool
-            Automatically set limits based on the data.
-        """
+    def _get_vectors(
+            self,
+            spectrum, /,
+            apply_flux_corr = False,
+            match_flux = None,
+            normalize_cont = False,
+            mask_bits = None):
         
-        plot_flux = plot_flux if plot_flux is not None else self.plot_flux,
-        plot_flux_err = plot_flux_err if plot_flux_err is not None else self.plot_flux_err
-        plot_cont = plot_cont if plot_cont is not None else self.plot_cont
-        plot_model = plot_model if plot_model is not None else self.plot_model
-        plot_residual = plot_residual if plot_residual is not None else self.plot_residual
-        plot_mask = plot_mask if plot_mask is not None else self.plot_mask
-        plot_nan = plot_nan if plot_nan is not None else False
+        mask_flags = spectrum.mask_flags
+        plot_mask = spectrum.mask_as_bool(bits=mask_bits)
+        bit_mask = spectrum.mask_as_int()
+        wave, _ = spectrum.wave_in_unit(self.axes[0].unit)
 
-        def apply_slice(vector):
-            if s is not None:
-                return vector[s] if vector is not None else None
-            else:
-                return vector
-            
-        def safe_plot(wave, flux, m, ax=None, **kwargs):
-            # Only plot if there are unmasked pixels, otherwise plot limits
-            # would be set to weird values
-
-            ax = ax if ax is not None else self._ax
-
-            x = apply_slice(wave)
-            if m is not None:
-                y = apply_slice(np.where(m, flux, np.nan))
-            else:
-                y = apply_slice(flux)
-
-            if np.any(~np.isnan(x) & ~np.isinf(x) & ~np.isnan(y) & ~np.isinf(y)):
-                return self.plot(ax, x, y, **kwargs)
-            else: 
-                return None
-            
-        def get_mask():
-            if mask is not None:
-                # Mask is true when pixel has zero flags set
-                if mask is not None:
-                    if mask.dtype == bool:
-                        m = mask
-                    elif mask_bits is not None:
-                        m = (mask & mask_bits) == 0
-                    else:
-                        m = mask == 0
-            else:
-                m = None
-
-            return m
-            
-        if np.size(apply_slice(wave)) == 0:
-            return None 
-
-        m = None
-        l = None
-    
-        if plot_flux and flux is not None:
-            # First iteration: plot everything in gray if plotting mask is requested
-            # Second iteration: plot unmasked pixels in color
-            for i in range(2):
-                if i == 0 and mask is not None:
-                    ss = styles.lightgray_line(**style)
-                    zorder = SpectrumPlot.Z_ORDER_MASKED_FLUX
-                    m = None
-                elif i == 0:
-                    # No mask, continue with plotting unmasked spectrum
-                    continue
-                elif i == 1:
-                    ss = style
-                    zorder = SpectrumPlot.Z_ORDER_FLUX
-                    m = get_mask()
-                else:
-                    raise NotImplementedError()
-
-                l = safe_plot(wave,
-                              flux,
-                              m,
-                              zorder=zorder,
-                              **styles.alpha_line(**ss))
-
-        # Plot flux error
-        if plot_flux_err and flux_err is not None:
-            l2 = safe_plot(wave,
-                           flux_err,
-                           None,
-                           zorder=SpectrumPlot.Z_ORDER_FLUX_ERR,
-                           **styles.alpha_line(**styles.blue_line(**style)))
-            if l is None:
-                l = l2
-
-        # Plot continuum
-        if plot_cont and cont is not None:
-            l2 = safe_plot(wave, cont, None, zorder=SpectrumPlot.Z_ORDER_CONT, **styles.red_line(**style))
-            if l is None:
-                l = l2
-
-        # Plot model
-        if plot_model and model is not None:
-            l2 = safe_plot(wave, model, None, zorder=SpectrumPlot.Z_ORDER_CONT, **styles.red_line(**style))
-            if l is None:
-                l = l2
-
-        # Plot residual
-        if plot_residual and model is not None and flux is not None:
-            m = get_mask()
-            l2 = safe_plot(wave, flux - model, m, zorder=SpectrumPlot.Z_ORDER_MASKED_FLUX, **styles.lightgray_line(**style))
-            if l is None:
-                l = l2
-
-        if plot_mask or plot_nan:
-            # Create a secondary axis for the mask on the right
-            mask_ax, mask_r = self.__get_mask_axis(mask, mask_flags, plot_nan)
-
-        # Plot the mask bits
-        if plot_mask and mask is not None:
-            for i in range(mask_r + 1):
-                mm = np.where(mask & (1 << i), i, np.nan)
-                if plot_nan:
-                    mm += 1
-                self.plot(mask_ax, wave, mm, zorder=SpectrumPlot.Z_ORDER_MASK, **styles.red_line(**styles.solid_line(**ss)))
-
-        if plot_nan and flux is not None:
-            # TODO: what if we don't plot the mask?)
-            mm = np.where(np.isnan(flux) | np.isinf(flux), 0, np.nan)
-            self.plot(mask_ax, wave, mm, zorder=SpectrumPlot.Z_ORDER_MASK, **styles.blue_line(**styles.solid_line(**ss)))
-
-        # Calculate the limits
-        m = get_mask()
-        f = flux if flux is not None else cont
-        e = flux_err
-
-        if m is None or np.sum(m) > 0:
-            wmin, wmax, fmin, fmax = self.get_limits(
-                apply_slice(wave),
-                apply_slice(f),
-                flux_err=apply_slice(e),
-                mask=apply_slice(m),
-                plot_residual=plot_residual)            
+        # By default, assume a calibrated spectrum
+        if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
+            flux, flux_err = spectrum.flux, spectrum.flux_err
         else:
-            wmin, wmax, fmin, fmax = None, None, None, None
+            flux, flux_err = spectrum.flux_in_unit(self.axes[1].unit)
 
-        # Print the SNR
-        if print_snr and snr is not None:
-            self.text(self._ax, wave.mean(), fmax, f'S/N = {snr:0.2f}')
-
-        # Set limits
-        if auto_limits:
-            if np.sum(m) == 0:
-                # The entire spectrum is masked
-                self.update_limits(0, (None, None))
-                self.update_limits(1, (None, None))
+        if spectrum.cont is not None:
+            if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
+                cont = spectrum.cont
             else:
-                # Update min and max
-                self.update_limits(0, (wmin, wmax))
-                self.update_limits(1, (fmin, fmax))
+                cont = spectrum.cont_in_unit(self.axes[1].unit)
+        else:
+            cont = None
 
-        self.apply()
+        if spectrum.flux_model is not None:
+            if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
+                flux_model = spectrum.flux_model
+            else:
+                flux_model = spectrum.model_in_unit(self.axes[1].unit)
+        else:
+            flux_model = None
 
-        return l
-    
+        flux_corr = spectrum.flux_corr
+
+        # Flux correction is a unitless, wavelength-dependent factor
+        # Either correct the template to match the observation or the other way around
+        if apply_flux_corr and spectrum.flux_corr is not None:
+            if match_flux == 'template':
+                flux = flux / spectrum.flux_corr
+                flux_err = flux_err / spectrum.flux_corr if flux_err is not None else None
+            elif flux_model is not None and match_flux == 'spectrum':
+                flux_model = flux_model * spectrum.flux_corr
+
+        # Normalize with the continuum, the continuum has a unit
+        if normalize_cont and cont is not None:
+            flux = flux / cont
+            flux_err = flux_err / cont if flux_err is not None else None
+            flux_model = flux_model / cont if flux_model is not None else None
+
+        if flux is not None and flux_model is not None:
+            flux_residual = flux - flux_model
+        else:
+            flux_residual = None
+
+        if spectrum.line is not None:
+            line = spectrum.line
+        elif flux is not None and cont is not None:
+            line = flux / cont
+        else:
+            line = None
+
+        if spectrum.line_err is not None:
+            line_err = spectrum.line_err
+        elif flux_err is not None and cont is not None:
+            line_err = flux_err / cont
+        else:
+            line_err = None
+
+        if spectrum.line_model is not None:
+            line_model = spectrum.line_model
+        else:
+            line_model = None
+
+        if line is not None and line_model is not None:
+            line_residual = line - line_model
+        else:
+            line_residual = None
+
+        return SimpleNamespace(
+            wave = wave,
+            flux = flux,
+            flux_err = flux_err,
+            flux_corr = flux_corr,
+            flux_model = flux_model,
+            flux_residual = flux_residual,
+            line = line,
+            line_err = line_err,
+            line_model = line_model,
+            line_residual = line_residual,
+            cont = cont,
+            plot_mask = plot_mask,
+            bit_mask = bit_mask,
+            mask_flags = mask_flags,
+            snr = spectrum.snr
+        )
+        
     def __get_mask_axis(self, mask, mask_flags, include_nan=False):
         """
         Create a right axis to display mask bits with labels.
@@ -333,8 +256,11 @@ class SpectrumPlot(Diagram):
             Include a label for NaN and INF values.
         """
 
+        # r is the maximum bit index to display on the mask axis
         r = 0
-        if mask.dtype == bool:
+        if mask is None:
+            r = 1
+        elif mask.dtype == bool:
             r = 1
         elif mask.dtype == np.int32 or mask.dtype == np.uint32 or \
              mask.dtype == np.int64 or mask.dtype == np.uint64:
@@ -380,19 +306,12 @@ class SpectrumPlot(Diagram):
 
         return self._mask_ax, r
 
-    def plot_spectrum(self, spectrum, /,
-                      plot_flux=None, plot_flux_err=None,
-                      plot_cont=None,
-                      plot_model=None,
-                      plot_residual=None,
-                      plot_mask=None, plot_nan=None,
-                      print_snr=False,
-                      apply_flux_corr=False,
-                      normalize_cont=False,
-                      mask_bits=None,
-                      wlim=None,
-                      auto_limits=False,
-                      **kwargs):
+    def plot_spectrum(
+            self,
+            spectrum, /,
+            options = None,
+            s = None,
+            **kwargs):
         
         """
         Plot a spectrum.
@@ -401,200 +320,277 @@ class SpectrumPlot(Diagram):
         ----------
         spectrum : Spectrum
             A spectrum object to plot with at least the wave and flux attributes set.
-        plot_flux : bool
-            Plot flux.
-        plot_flux_err : bool
-            Plot flux error, if available.
-        plot_cont : bool
-            Plot continuum, if available.
-        plot_model : bool
-            Plot best fit model, if available.
-        plot_mask : bool
-            Plot mask bits.
-        plot_nan : bool
-            Plot a dot where NaN values are present.
-        mask_bits : int
-            Bits to treat as a masked pixel when plotting the spectrum.
-        wlim : tuple
-            Wavelength limits of the plot.
-        auto_limits : bool
-            Automatically set limits based on the data.
+        options : SpectrumPlotOptions, optional
+            Plotting options for the spectrum. If None, default options are used.
         kwargs : dict
             These are passed to the matplotlib plotting functions.
         """
-        
+
+        options = options if options is not None else self.options
+
+        def apply_slice(vector):
+            if s is not None:
+                if isinstance(vector, list):
+                    return [v[s] if v is not None else None for v in vector]
+                else:
+                    return vector[s] if vector is not None else None
+            else:
+                return vector
+            
+        def safe_plot(wave, value, mask, ax=None, **kwargs):
+            # Only plot if there are unmasked pixels, otherwise plot limits
+            # would be set to weird values
+
+            ax = ax if ax is not None else self._ax
+
+            x = apply_slice(wave)
+            if mask is not None:
+                y = apply_slice(np.where(mask, value, np.nan))
+            else:
+                y = apply_slice(value)
+
+            if np.any(~np.isnan(x) & ~np.isinf(x) & ~np.isnan(y) & ~np.isinf(y)):
+                return self.plot(ax, x, y, **kwargs)
+            else: 
+                return None
+            
+        def get_mask():
+            mask = vectors.mask_as_bool(bits=options.mask_bits)
+            return mask
+
         style = styles.extra_thin_line(**styles.solid_line(**kwargs))
 
-        mask = spectrum.mask
-        mask_flags = spectrum.mask_flags
-        mask_bits = mask_bits if mask_bits is not None else spectrum.mask_bits
-        wave, _ = spectrum.wave_in_unit(self.axes[0].unit)
-
-        # By default, assume a calibrated spectrum
-        if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-            flux, flux_err = spectrum.flux, spectrum.flux_err
-        else:
-            flux, flux_err = spectrum.flux_in_unit(self.axes[1].unit)
-
-        if spectrum.cont is not None:
-            if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-                cont = spectrum.cont
-            else:
-                cont = spectrum.cont_in_unit(self.axes[1].unit)
-        else:
-            cont = None
-
-        if spectrum.flux_model is not None:
-            if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-                model = spectrum.flux_model
-            else:
-                model = spectrum.model_in_unit(self.axes[1].unit)
-        else:
-            model = None
-
-        # Flux correction is a unitless, wavelength-dependent factor
-        if apply_flux_corr and spectrum.flux_corr is not None:
-            flux = flux * spectrum.flux_corr
-            flux_err = flux_err * spectrum.flux_corr if flux_err is not None else None
-
-        # Normalize with the continuum, the continuum has a unit
-        if normalize_cont and cont is not None:
-            flux = flux / cont
-            flux_err = flux_err / cont if flux_err is not None else None
-            model = model / cont if model is not None else None
-
-        wave_mask = self._get_wave_mask(spectrum, wlim)
-        l = self._plot_spectrum(wave,
-                                flux,
-                                flux_err,
-                                cont,
-                                model,
-                                mask,
-                                snr=spectrum.snr,
-                                style=style,
-                                mask_bits=mask_bits,
-                                mask_flags=mask_flags,
-                                s=wave_mask,
-                                plot_flux=plot_flux,
-                                plot_flux_err=plot_flux_err,
-                                plot_cont=plot_cont,
-                                plot_model=plot_model,
-                                plot_residual=plot_residual,
-                                plot_mask=plot_mask,
-                                plot_nan=plot_nan,
-                                print_snr=print_snr,
-                                auto_limits=auto_limits)
-        return l
-    
-    def plot_template(self, template, /,
-                      plot_flux=None, plot_cont=None,
-                      plot_mask=None, plot_nan=None,
-                      apply_flux_corr=False,
-                      normalize_cont=False,
-                      mask_bits=None,
-                      wlim=None,
-                      auto_limits=False,
-                      **kwargs):
+        vectors = self._get_vectors(
+            spectrum,
+            apply_flux_corr = options.apply_flux_corr,
+            match_flux = options.match_flux,
+            normalize_cont = options.normalize_cont)
+        wave_mask = self._get_wave_mask(spectrum, options.wlim)
         
-        """
-        Plot a spectrum template. This is similar to plot_spectrum but it assumes
-        that the spectrum is a template so flux correction and continuum normalization
-        is applied differently and no flux error is assumed.
-        """
-
-        style = styles.extra_thin_line(**styles.solid_line(**kwargs))
-        style = styles.red_line(**style)
-
-        mask = template.mask
-        mask_flags = template.mask_flags
-        mask_bits = mask_bits if mask_bits is not None else template.mask_bits
-        wave, _ = template.wave_in_unit(self.axes[0].unit)
-
-        if template.is_flux_calibrated is not None and not template.is_flux_calibrated:
-            flux, flux_err = template.flux, template.flux_err
+        # Apply wavelength mask to the spectrum mask
+        if vectors.plot_mask is not None:
+            mask = vectors.plot_mask & wave_mask
         else:
-            flux, flux_err = template.flux_in_unit(self.axes[1].unit)
+            mask = wave_mask
+            
+        if np.size(apply_slice(vectors.wave)) == 0:
+            return None 
 
-        if template.cont is not None:
-            if template.is_flux_calibrated is not None and not template.is_flux_calibrated:
-                cont = template.cont
+        m = None
+        l = None
+
+        scale_to_flux = []
+        scale_to_err = []
+        scale_to_line = []
+        scale_to_residual = []
+    
+        if options.plot_flux and vectors.flux is not None:
+            scale_to_flux.append(vectors.flux)
+
+            # First iteration: plot everything in gray if plotting mask is requested
+            # Second iteration: plot unmasked pixels in color
+            for i in range(2):
+                if i == 0 and mask is not None:
+                    ss = styles.lightgray_line(**style)
+                    zorder = SpectrumPlot.Z_ORDER_MASKED_FLUX
+                    m = None
+                elif i == 0:
+                    # No mask, continue with plotting unmasked spectrum
+                    continue
+                elif i == 1:
+                    ss = style
+                    zorder = SpectrumPlot.Z_ORDER_FLUX
+                    m = mask[wave_mask] if mask is not None else None
+                else:
+                    raise NotImplementedError()
+
+                l = safe_plot(vectors.wave[wave_mask],
+                              vectors.flux[wave_mask],
+                              m,
+                              zorder=zorder,
+                              **styles.alpha_line(**ss))
+
+        # Plot flux error
+        if options.plot_flux_err and vectors.flux_err is not None:
+            scale_to_err.append(vectors.flux_err)
+
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.flux_err[wave_mask],
+                           None,
+                           zorder=SpectrumPlot.Z_ORDER_FLUX_ERR,
+                           **styles.alpha_line(**styles.blue_line(**style)))
+            l = l if l is not None else l2
+
+        # Plot flux correction vector
+        if options.plot_flux_corr and vectors.flux_corr is not None:
+            scale_to_flux.append(vectors.flux_corr)
+
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.flux_corr[wave_mask],
+                           None,
+                           zorder=SpectrumPlot.Z_ORDER_MODEL,
+                           **styles.green_line(**style))
+            l = l if l is not None else l2
+
+        # Plot flux model
+        if options.plot_flux_model and vectors.flux_model is not None:
+            scale_to_flux.append(vectors.flux_model)
+
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.flux_model[wave_mask],
+                           None,
+                           zorder=SpectrumPlot.Z_ORDER_MODEL,
+                           **styles.red_line(**style))
+            l = l if l is not None else l2
+
+        # Plot flux residual
+        if options.plot_flux_residual and vectors.flux_residual is not None:
+            scale_to_residual.append(vectors.flux_residual)
+
+            m = mask[wave_mask] if mask is not None else None
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.flux_residual[wave_mask],
+                           m,
+                           zorder=SpectrumPlot.Z_ORDER_FLUX,
+                           **styles.lightgray_line(**style))
+            l = l if l is not None else l2
+
+        # Plot line
+        if options.plot_line and vectors.line is not None:
+            scale_to_line.append(vectors.line)
+
+            # First iteration: plot masked pixels in gray if mask exists
+            # Second iteration: plot unmasked pixels in orange
+            for i in range(2):
+                if i == 0 and mask is not None:
+                    ss = styles.lightgray_line(**style)
+                    zorder = SpectrumPlot.Z_ORDER_MASKED_FLUX
+                    mm = None
+                elif i == 0:
+                    # No mask, continue to plotting unmasked line
+                    continue
+                elif i == 1:
+                    ss = style
+                    zorder = SpectrumPlot.Z_ORDER_FLUX
+                    mm = mask[wave_mask] if mask is not None else None
+                else:
+                    raise NotImplementedError()
+
+                l2 = safe_plot(vectors.wave[wave_mask],
+                               vectors.line[wave_mask],
+                               mm,
+                               zorder=zorder,
+                               **styles.alpha_line(**ss))
+                l = l if l is not None else l2
+
+        # Plot line error
+        if options.plot_line_err and vectors.line_err is not None:
+            scale_to_err.append(vectors.line_err)
+
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.line_err[wave_mask],
+                           None,
+                           zorder=SpectrumPlot.Z_ORDER_FLUX_ERR,
+                           **styles.alpha_line(**styles.blue_line(**style)))
+            l = l if l is not None else l2
+
+        # Plot line model
+        if options.plot_line_model and vectors.line_model is not None:
+            scale_to_line.append(vectors.line_model)
+
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.line_model[wave_mask],
+                           None,
+                           zorder=SpectrumPlot.Z_ORDER_MODEL,
+                           **styles.red_line(**style))
+            l = l if l is not None else l2
+
+        # Plot line residual
+        if options.plot_line_residual and vectors.line_residual is not None:
+            scale_to_residual.append(vectors.line_residual)
+
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.line_residual[wave_mask],
+                           None,
+                           zorder=SpectrumPlot.Z_ORDER_FLUX,
+                           **styles.lightgray_line(**style))
+            l = l if l is not None else l2
+
+        # Plot continuum
+        if options.plot_cont and vectors.cont is not None:
+            scale_to_flux.append(vectors.cont)
+
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           vectors.cont[wave_mask],
+                           None,
+                           zorder=SpectrumPlot.Z_ORDER_MODEL,
+                           **styles.red_line(**style))
+            l = l if l is not None else l2
+
+        if options.plot_mask or options.plot_nan:
+            # Create a secondary axis for the mask on the right
+            mask_ax, mask_r = self.__get_mask_axis(vectors.bit_mask, vectors.mask_flags, options.plot_nan)
+
+        # Plot the mask bits
+        if options.plot_mask and vectors.bit_mask is not None:
+            for i in range(mask_r + 1):
+                mm = np.where(vectors.bit_mask & (1 << i), i, np.nan)
+                if options.plot_nan:
+                    mm += 1
+                self.plot(mask_ax,
+                          vectors.wave[wave_mask],
+                          mm[wave_mask],
+                          zorder=SpectrumPlot.Z_ORDER_MASK,
+                          **styles.red_line(**styles.solid_line(**ss)))
+
+        # Plot where the flux is NaN or infinite
+        if options.plot_nan and vectors.flux is not None:
+            # TODO: what if we don't plot the mask?)
+            mm = np.where(np.isnan(vectors.flux) | np.isinf(vectors.flux), 0, np.nan)
+            self.plot(mask_ax,
+                      vectors.wave[wave_mask],
+                      mm[wave_mask],
+                      zorder=SpectrumPlot.Z_ORDER_MASK,
+                      **styles.blue_line(**styles.solid_line(**ss)))
+
+        # Calculate the limits
+        m = mask
+
+        # If there is data that's not masked, calculate the limits based on it
+        if m is None or np.sum(m) > 0:
+            wmin, wmax, fmin, fmax = self._get_limits(
+                apply_slice(vectors.wave),
+                apply_slice(mask),
+                scale_to_flux = apply_slice(scale_to_flux),
+                scale_to_err = apply_slice(scale_to_err),
+                scale_to_line = apply_slice(scale_to_line),
+                scale_to_residual = apply_slice(scale_to_residual))
+        else:
+            wmin, wmax, fmin, fmax = None, None, None, None
+
+        # Print the SNR
+        if options.print_snr and vectors.snr is not None:
+            self.text(self._ax, vectors.wave.mean(), 0.3 * (fmax - fmin),
+                      f'S/N = {vectors.snr:0.2f}',
+                      horizontalalignment='center',
+                      verticalalignment='top',
+                      fontsize=8)
+
+        # Set limits
+        if options.auto_limits:
+            if np.sum(m) == 0:
+                # The entire spectrum is masked
+                self.update_limits(0, (None, None))
+                self.update_limits(1, (None, None))
             else:
-                cont = template.cont_in_unit(self.axes[1].unit)
-        else:
-            cont = None
+                # Update min and max
+                self.update_limits(0, (wmin, wmax))
+                self.update_limits(1, (fmin, fmax))
 
-        # Flux correction is a unitless, wavelength-dependent factor
-        if apply_flux_corr and template.flux_corr is not None:
-            flux = flux * template.flux_corr
-            flux_err = flux_err * template.flux_corr if flux_err is not None else None
+        self.apply()
 
-        # Normalize with the continuum, the continuum has a unit
-        if normalize_cont and cont is not None:
-            flux = flux / cont
-            flux_err = flux_err / cont if flux_err is not None else None
-
-        wave_mask = self._get_wave_mask(template, wlim)
-        l = self._plot_spectrum(wave,
-                                flux,
-                                flux_err,
-                                cont,
-                                None,
-                                mask,
-                                style=style,
-                                mask_bits=mask_bits,
-                                mask_flags=mask_flags,
-                                s=wave_mask,
-                                plot_flux=plot_flux,
-                                plot_cont=plot_cont,
-                                plot_mask=plot_mask,
-                                plot_nan=plot_nan,
-                                auto_limits=auto_limits)
         return l
-    
-    def plot_residual(self, spectrum, template, /,
-                      plot_flux=None,
-                      plot_mask=None, plot_nan=None,
-                      mask_bits=None,
-                      wlim=None,
-                      auto_limits=False,
-                      **kwargs):
         
-        style = styles.extra_thin_line(**styles.solid_line(**kwargs))
-
-        mask = spectrum.mask_as_bool(bits=mask_bits) & template.mask_as_bool(bits=mask_bits)
-        wave, _ = spectrum.wave_in_unit(self.axes[0].unit)
-
-        if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-            flux = spectrum.flux
-        else:
-            flux, _ = spectrum.flux_in_unit(self.axes[1].unit)
-
-        if template.is_flux_calibrated is not None and not template.is_flux_calibrated:
-            template_flux = template.flux
-        else:
-            template_flux, _ = template.flux_in_unit(self.axes[1].unit)
-
-        # The residual is the difference between the spectrum and the template
-        flux = flux - template_flux
-
-        wave_mask = self._get_wave_mask(spectrum, wlim) & self._get_wave_mask(template, wlim)
-        l = self._plot_spectrum(wave,
-                                flux,
-                                None,
-                                None,
-                                None,
-                                mask,
-                                style=style,
-                                s=wave_mask,
-                                plot_flux=True,
-                                plot_flux_err=False,
-                                plot_cont=False,
-                                plot_mask=plot_mask,
-                                plot_nan=plot_nan,
-                                plot_residual=True,
-                                auto_limits=auto_limits)
-        return l
-    
     def shade_wave_ranges(self, ranges, **kwargs):
         # Shade the masked regions
 

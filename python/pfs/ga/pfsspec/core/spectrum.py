@@ -271,7 +271,7 @@ class Spectrum(PfsObject):
             m = np.full_like(wave, bits, dtype=int)
             m[mask] = 0
             return m
-        elif mask.dtype == int:
+        elif mask.dtype in [ int, np.int32, np.int64, np.uint32, np.uint64 ]:
             return mask.copy()
         else:
             raise NotImplementedError("Unknown mask format")

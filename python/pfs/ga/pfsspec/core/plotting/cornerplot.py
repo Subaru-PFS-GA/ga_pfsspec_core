@@ -45,7 +45,7 @@ class CornerPlot():
             for j, jaxis in enumerate(self.__diagram_axes):
                 if i == j:
                     # Histogram, prior along the diagonal
-                    d = DistributionPlot(diagram_axes=[iaxis, DiagramAxis((0, None), label='p(x)')])
+                    d = DistributionPlot(diagram_axes=[iaxis, DiagramAxis([0, None], label='p(x)')])
                 elif i < j:
                     d = Diagram(diagram_axes=[iaxis, jaxis])
                 else:
@@ -127,7 +127,7 @@ class CornerPlot():
                 err = np.atleast_1d(x[1])
             elif len(x) == 3:
                 v = np.atleast_1d(x[0])
-                err = np.stack(np.atleast_1d(x[1]), np.atleast_1d(x[2]))
+                err = np.stack([np.atleast_1d(x[1]), np.atleast_1d(x[2])])
             else:
                 raise ValueError('Invalid number of arguments')
             
@@ -141,14 +141,21 @@ class CornerPlot():
                     x, xerr = get_values(args[i])
 
                     if x is not None:
-                        s = styles.red_line(**styles.thin_line(**kwargs))
+                        s = styles.red_line(**styles.solid_line())
                         ax.axvline(x, **s)
 
                         if xerr is not None:
-                            s = styles.dashed_line(**s)
-                            for sig in sigma:
-                                ax.axvline(x - sig * xerr, **s)
-                                ax.axvline(x + sig * xerr, **s)
+                            salpha = s.pop('alpha', 0.5)
+                            scolor = s.pop('color', 'red')
+                            ss = {}
+                            ss['facecolor'] = scolor
+                            ss['edgecolor'] = 'none'
+                            for sig in sorted(sigma):
+                                ss['alpha'] = salpha / len(sigma) 
+                                err = np.max(xerr)
+                                ax.axvspan((x - sig * err).item(),
+                                           (x + sig * err).item(),
+                                           **ss)
                 elif i < j:
                     d = self.__diagrams[(i, j)]
                     ax = self.__ax[(i, j)]
@@ -179,8 +186,11 @@ class CornerPlot():
         ax.add_patch(ellipse)
         return ellipse
 
-    def plot_covariance(self, mu, cov, idx, sigma=None, **kwargs):
+    def plot_covariance(self, mu, cov, idx=None, sigma=None, **kwargs):
         # Plot the projections of a covariance matrix
+
+        if idx is None:
+            idx = range(len(mu))
 
         if sigma is None:
             sigma = [ 1 ]
@@ -200,7 +210,7 @@ class CornerPlot():
 
         self.apply()
 
-    def plot_priors(self, *args, normalize=True, **kwargs):
+    def plot_priors(self, *args, normalize=True, auto_limits=False, **kwargs):
         # Plot the priors along the diagonal
 
         for i, iaxis in enumerate(self.__diagram_axes):
@@ -209,7 +219,7 @@ class CornerPlot():
 
             param_prior, param_bounds, param_0, param_step = args[i]
             d.plot_prior(param_prior, param_bounds, param_0, param_step, 
-                         normalize=normalize, auto_limits=False,
+                         normalize=normalize, auto_limits=auto_limits,
                          **kwargs)
 
         self.apply()

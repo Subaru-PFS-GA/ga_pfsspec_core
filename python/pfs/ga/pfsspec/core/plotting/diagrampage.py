@@ -9,7 +9,7 @@ class DiagramPage():
                  *args,
                  title=None,
                  page_size=None, margins=None, gutters=None,
-                 diagram_size=None, dpi=None):
+                 diagram_size=None, dpi=None, font_size=None):
         
         if len(args) == 2:
             self.__npages = 1
@@ -24,11 +24,12 @@ class DiagramPage():
         
         self.__title = title
 
-        self.__page_size = page_size if page_size is not None else (8, 11)                             # in
-        self.__margins = margins if margins is not None else (1, 0.5, 1, 1)             # in
+        self.__page_size = page_size if page_size is not None else (8, 11) # in
+        self.__margins = margins if margins is not None else (1, 0.5, 1, 1) # in
         self.__gutters = gutters if gutters is not None else (0.75, 1.0)
         self.__diagram_size = diagram_size if diagram_size is not None else (3.0, 2.0)
-        self.__dpi = dpi if dpi is not None else 240
+        self.__dpi = dpi if dpi is not None else 96
+        self.__font_size = font_size if font_size is not None else 8
 
         self.__ax = {}
         self.__diagrams = []
@@ -78,11 +79,12 @@ class DiagramPage():
             # Create an Axes object that covers the whole page within the margins
             ax = f.add_subplot(gs[:, :])
             ax.set_axis_off()
+            ax.tick_params(labelsize=self.__font_size)
             pax.append(ax)
 
             # Set the super title for the page
             if self.__title is not None:
-                f.suptitle(self.__title)
+                f.suptitle(self.__title, fontsize=self.__font_size)
 
         return ff, gss, pax
 
@@ -173,6 +175,11 @@ class DiagramPage():
         for ax in axs:
             ax.set_xlim(limits[0])
             ax.set_ylim(limits[1])
+
+        # Remove labels from all but the last axis
+        for ax in axs[:-1]:
+            ax.tick_params(labelbottom=False)
+            ax.set_xlabel('')
 
     def apply(self):
         pass

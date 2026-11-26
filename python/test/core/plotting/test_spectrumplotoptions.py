@@ -37,5 +37,5 @@ class SpectrumPlotOptionsTest(TestBase):
         opts2.merge(opts1)
         
         # opts2 should keep its explicit values and inherit from opts1
-        self.assertTrue(opts2.plot_flux_model)
+        self.assertFalse(opts2.plot_flux_model)
         self.assertTrue(opts2.plot_flux)

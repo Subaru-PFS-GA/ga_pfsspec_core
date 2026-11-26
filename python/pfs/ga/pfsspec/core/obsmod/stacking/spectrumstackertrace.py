@@ -1,7 +1,7 @@
 import os
 import numpy as np
 
-from pfs.ga.pfsspec.core.plotting import SpectrumPlot, DistributionPlot, styles
+from pfs.ga.pfsspec.core.plotting import SpectrumPlotOptions
 from pfs.ga.pfsspec.core import Trace, SpectrumTrace
 from pfs.ga.pfsspec.core.util.args import *
 
@@ -13,19 +13,25 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
                  plot_inline=False, 
                  plot_level=Trace.PLOT_LEVEL_NONE, 
                  log_level=Trace.LOG_LEVEL_NONE):
+
+        Trace.__init__(
+            self,
+            id=id,
+            figdir=figdir, logdir=logdir,
+            plot_inline=plot_inline, 
+            plot_level=plot_level,
+            log_level=log_level)
         
-        super().__init__(id=id,
-                         figdir=figdir, logdir=logdir,
-                         plot_inline=plot_inline, 
-                         plot_level=plot_level,
-                         log_level=log_level)
+        SpectrumTrace.__init__(self)
 
         self.__id = id                          # Identity represented as string
 
         self.plot_input = None
         self.plot_stack = None
         self.plot_merged = None
-        self.plot_fit_spec = {}
+        self.plot_input_spec = {}
+        self.plot_stack_spec = {}
+        self.plot_merged_spec = {}
 
         self.reset()
 
@@ -58,7 +64,9 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
         self.plot_input = get_arg('plot_input', self.plot_input, args)
         self.plot_stack = get_arg('plot_stack', self.plot_stack, args)
         self.plot_merged = get_arg('plot_merged', self.plot_merged, args)
-        self.plot_fit_spec = get_arg('plot_fit_spec', self.plot_fit_spec, args)
+        self.plot_input_spec = get_arg('plot_input_spec', self.plot_input_spec, args)
+        self.plot_stack_spec = get_arg('plot_stack_spec', self.plot_stack_spec, args)
+        self.plot_merged_spec = get_arg('plot_merged_spec', self.plot_merged_spec, args)
 
     def on_coadd_start_stack(self, spectra, no_continuum_bit, exclude_bits):
         """
@@ -78,13 +86,16 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
         if self.plot_input is None and self.plot_level >= Trace.PLOT_LEVEL_DEBUG \
             or self.plot_input:
 
-            self._plot_spectra('pfsGA-coadd-input-{id}',
-                               spectra,
-                               plot_flux=True, plot_flux_err=True, plot_mask=True,
-                               mask_bits=no_continuum_bit | exclude_bits,
-                               normalize_cont=True, apply_flux_corr=True,
-                               title='Coadd input spectra - {id}',
-                               nrows=2, ncols=1, diagram_size=(6.5, 3.5))
+            for key, options in self.plot_input_spec.items():
+                self._plot_spectra(key, spectra,
+                                   title='Coadd input spectra - {id}',
+                                   options=SpectrumPlotOptions(**options),
+                                   nrows=6, ncols=1,
+                                   page_options=dict(
+                                       page_size=(8.0, 11.0),
+                                       margins=(0.5, 0.5, 1.0, 0.5),
+                                       gutters=(1.0, 1.0),
+                                   ))
 
             self.flush_figures()
 
@@ -106,15 +117,14 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
         if self.plot_stack is None and self.plot_level >= Trace.PLOT_LEVEL_INFO \
             or self.plot_stack:
 
-            self._plot_spectra('pfsGA-coadd-stack-{id}',
-                                coadd_spectra,
-                                plot_flux=True, plot_flux_err=True, plot_mask=True,
-                                mask_bits=no_continuum_bit | exclude_bits,
-                                normalize_cont=False, apply_flux_corr=False,
-                                title='Coadd stacked spectrum - {id}',
-                                diagram_size=(6.5, 3.5))
+            # Plot the final results based on the configuration settings
+            for key, options in self.plot_stack_spec.items():
+                self._plot_spectra(key, coadd_spectra,
+                                   title='Coadd stacked spectrum - {id}',
+                                   options=SpectrumPlotOptions(**options),
+                                   nrows=1, ncols=1)
 
-            self.flush_figures()
+        self.flush_figures()
     
     def on_coadd_finish_merged(self, merged_spectrum):
         """
@@ -126,15 +136,14 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
             The merged spectrum.
         """
 
-        if self.plot_merged is None and self.plot_level >= Trace.PLOT_LEVEL_INFO \
+        if self.plot_merged is None and self.plot_level >= Trace.PLOT_LEVEL_DEBUG \
             or self.plot_merged:
 
-            self._plot_spectrum('pfsGA-coadd-merged-{id}',
-                                arm='all',
-                                spectrum=merged_spectrum,
-                                plot_flux=True, plot_flux_err=True, plot_mask=True,
-                                normalize_cont=False, apply_flux_corr=False,
-                                title='Coadd merged spectrum - {id}',
-                                diagram_size=(6.5, 3.5))
+            for key, options in self.plot_merged_spec.items():
+                self._plot_spectrum(key,
+                                    arm='all',
+                                    spectrum=merged_spectrum,
+                                    options=SpectrumPlotOptions(**options),
+                                    title='Coadd merged spectrum - {id}')
 
-            self.flush_figures()
+        self.flush_figures()

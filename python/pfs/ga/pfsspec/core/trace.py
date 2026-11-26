@@ -68,9 +68,17 @@ class Trace():
 
     def get_diagram_page(self, key, npages=1, nrows=1, ncols=1, 
                          title=None,
-                         page_size=None, diagram_size=None,
-                         margins=None, gutters=None):
+                         page_options=None):
         
+        # Normalize page options
+        if page_options is None:
+            page_options = {}
+            
+        page_options['page_size'] = page_options.get('page_size', (6.0, 4.0))
+        page_options['diagram_size'] = page_options.get('diagram_size', (5.0, 3.0))
+        page_options['margins'] = page_options.get('margins', (0.5, 0.5, 0.5, 0.5))
+        page_options['gutters'] = page_options.get('gutters', (0.25, 0.25))
+
         # Substitute tokens
         key = key.format(id=self.id)
         title = title.format(id=self.id) if title is not None else None
@@ -80,8 +88,7 @@ class Trace():
         else:
             f = DiagramPage(npages, nrows, ncols,
                             title=title,
-                            page_size=page_size, diagram_size=diagram_size,
-                            margins=margins, gutters=gutters)
+                            **page_options)
             self.diagram_pages[key] = f
             return f
         

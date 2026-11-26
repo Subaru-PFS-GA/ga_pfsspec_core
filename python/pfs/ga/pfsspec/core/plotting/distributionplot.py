@@ -45,11 +45,15 @@ class DistributionPlot(Diagram):
 
     def plot_prior(self, param_prior, param_bounds=None, param_0=None, param_step=None, 
                    normalize=True, auto_limits=False, **kwargs):
-        pmin, pmax = self.get_limits(param_bounds, param_0, param_step)
+        
+        xmin, xmax = self.get_limits(param_bounds, param_0, param_step)
+
+        # TODO: move auto_limits to class level
+        #       add parameter to plot differences instead of absolute values
 
         # Evaluate and plot the distribution
         if param_prior is not None:
-            x = np.linspace(pmin, pmax, 300)
+            x = np.linspace(xmin, xmax, 300)
 
             if isinstance(param_prior, Distribution):
                 y = param_prior.pdf(x)
@@ -61,7 +65,7 @@ class DistributionPlot(Diagram):
             if normalize:
                 y /= np.nanmax(y)
             
-            s = styles.thin_line(**kwargs)
+            s = styles.solid_line(**kwargs)
             self._ax.plot(x, y, **s)
 
         # Plot param_0
@@ -71,12 +75,12 @@ class DistributionPlot(Diagram):
 
         if auto_limits:
             # Buffer the range
-            pmin -= (pmax - pmin) * 0.05
-            pmax += (pmax - pmin) * 0.05
+            xmin -= (xmax - xmin) * 0.05
+            xmax += (xmax - xmin) * 0.05
 
-            self.update_limits(0, (pmin, pmax))
+            self.update_limits(0, [xmin, xmax])
 
-            if normalize:
-                self.update_limits(1, (0, 1))
+        if normalize:
+            self.update_limits(1, [-0.05, 1.05])
 
         self.apply()

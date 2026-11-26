@@ -133,13 +133,13 @@ class SpectrumPlotTest(TestBase):
             plot_flux_model=True,
             plot_line=True,
             plot_mask=True,
+            flux_calibrated=False
         )
         
         sp = SpectrumPlot(
             ax=self.ax,
             title="Test Plot",
-            options=options,
-            flux_calibrated=False
+            options=options
         )
         
         self.assertFalse(sp.options.plot_flux)
@@ -365,7 +365,8 @@ class SpectrumPlotTest(TestBase):
         
         vectors = sp._get_vectors(spectrum)
         
-        self.assertIsNotNone(vectors.mask)
+        self.assertIsNotNone(vectors.bit_mask)
+        self.assertIsNotNone(vectors.plot_mask)
         self.assertIsNotNone(vectors.mask_flags)
 
     def test_plot_spectrum_basic(self):
@@ -473,21 +474,21 @@ class SpectrumPlotTest(TestBase):
 
     def test_plot_spectrum_with_wavelength_limit(self):
         """Test plot_spectrum with wavelength limit."""
-        options = SpectrumPlotOptions(plot_flux=True)
+        options = SpectrumPlotOptions(plot_flux=True, wlim=(5000, 7000))
         sp = SpectrumPlot(ax=self.ax, options=options)
         spectrum = self._create_mock_spectrum()
         
-        result = sp.plot_spectrum(spectrum, wlim=(5000, 7000))
+        result = sp.plot_spectrum(spectrum)
         
         self.assertTrue(result is None or isinstance(result, list))
 
     def test_plot_spectrum_with_auto_limits(self):
         """Test plot_spectrum with automatic limit calculation."""
-        options = SpectrumPlotOptions(plot_flux=True)
+        options = SpectrumPlotOptions(plot_flux=True, auto_limits=True)
         sp = SpectrumPlot(ax=self.ax, options=options)
         spectrum = self._create_mock_spectrum()
         
-        result = sp.plot_spectrum(spectrum, auto_limits=True)
+        result = sp.plot_spectrum(spectrum)
         
         self.assertTrue(result is None or isinstance(result, list))
 
@@ -572,12 +573,12 @@ class SpectrumPlotTest(TestBase):
 
     def test_plot_spectrum_fully_masked_spectrum(self):
         """Test plot_spectrum when all pixels are masked."""
-        options = SpectrumPlotOptions(plot_flux=True)
+        options = SpectrumPlotOptions(plot_flux=True, auto_limits=True)
         sp = SpectrumPlot(ax=self.ax, options=options)
         spectrum = self._create_mock_spectrum(with_mask=True)
         spectrum.mask = np.ones(1000, dtype=np.uint32)  # All masked
         
-        result = sp.plot_spectrum(spectrum, auto_limits=True)
+        result = sp.plot_spectrum(spectrum)
         
         self.assertTrue(result is None or isinstance(result, list))
 
@@ -598,7 +599,8 @@ class SpectrumPlotTest(TestBase):
 
     def test_flux_calibrated_axis_labels(self):
         """Test that flux calibrated plots use nJy units."""
-        sp = SpectrumPlot(ax=self.ax, flux_calibrated=True)
+        options = SpectrumPlotOptions(flux_calibrated=True)
+        sp = SpectrumPlot(ax=self.ax, options=options)
         
         # Check axes are set up with correct units
         self.assertEqual(sp.axes[0].unit, 'AA')
@@ -606,7 +608,8 @@ class SpectrumPlotTest(TestBase):
 
     def test_uncalibrated_axis_labels(self):
         """Test that uncalibrated plots use ADU units."""
-        sp = SpectrumPlot(ax=self.ax, flux_calibrated=False)
+        options = SpectrumPlotOptions(flux_calibrated=False)
+        sp = SpectrumPlot(ax=self.ax, options=options)
         
         # Check axes are set up with correct units
         self.assertEqual(sp.axes[0].unit, 'AA')

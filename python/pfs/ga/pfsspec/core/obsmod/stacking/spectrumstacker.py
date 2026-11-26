@@ -132,7 +132,7 @@ class SpectrumStacker():
         for i, spec in enumerate(spectra):
             is_flux_calibrated &= spec.is_flux_calibrated
             has_sky &= spec.flux_sky is not None
-            has_line &= (spec.line is not None or self.normalize_cont)
+            has_line &= (spec.line is not None or (self.normalize_cont and spec.cont is not None))
             mask_flags = mask_flags if mask_flags is not None else spec.mask_flags
             flux_dtype = flux_dtype if flux_dtype is not None else spec.flux.dtype
             mask_dtype = mask_dtype if mask_dtype is not None else spec.mask.dtype

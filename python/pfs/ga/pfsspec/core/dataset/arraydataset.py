@@ -170,11 +170,12 @@ class ArrayDataset(Dataset):
                 self.values[name] = np.full(full_shape, self.get_dtype_invalid_value(dtype))
                 logger.debug('Initialized memory for dataset value array "{}" of size {}.'.format(name, full_shape))
             else:
+                path = self.get_value_path(name)
                 self.values[name] = None
 
                 logger.debug('Initializing data file for dataset value array "{}" of size {}...'.format(name, full_shape))
-                if not self.has_item(self.get_value_path(name)):
-                    self.allocate_item(name, self.get_value_path(name), full_shape, dtype=dtype)
+                if not self.has_item(path=path):
+                    self.allocate_item(name, path, full_shape, dtype=dtype)
                 logger.debug('Skipped memory initialization for dataset value array "{}". Will read random slices from storage.'.format(name))
 
     def allocate_value(self, name, shape=None, dtype=None, **kwargs):
@@ -298,7 +299,7 @@ class ArrayDataset(Dataset):
     #region Array access with chunking and caching support
 
     def has_value(self, name):
-        return self.has_item(self.get_value_path(name))
+        return self.has_item(path=self.get_value_path(name))
 
     def get_value(self, name, idx=None, chunk_size=None, chunk_id=None):
         """

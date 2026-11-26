@@ -170,8 +170,8 @@ class Spectrum(PfsObject):
                 'moon_phase',
                 'snr',
                 'mag',
+                'spectrograph',
                 'fiberid',
-                'cont_model',
                 'random_seed'] + list(self.aux_params.keys())
 
     def get_params(self):

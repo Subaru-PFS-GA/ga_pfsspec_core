@@ -691,7 +691,7 @@ class PfsObject():
         else:
             return data
 
-    def has_item(self, name):
+    def has_item(self, /, name=None, path=None):
         """
         Checks if a dataset exists in an HDF5 file.
 
@@ -703,11 +703,14 @@ class PfsObject():
             if not os.path.isfile(self.filename):
                 return False
             else:
+                if path is None:
+                    path = self.get_index_path(name)
+                    
                 with h5py.File(self.filename, 'r') as f:
-                    g, name = self.get_hdf5_group(f, name, create=False)
+                    g, name = self.get_hdf5_group(f, path, create=False)
                     return (g is not None) and (name in g)
         else:
-            raise NotImplementedError()
+            return name in self.values
 
     def enum_items(self, name):
         """

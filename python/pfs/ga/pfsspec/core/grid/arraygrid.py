@@ -154,11 +154,12 @@ class ArrayGrid(Grid):
                 # TODO: allocate HDF5 dataset then mmap it
                 raise NotImplementedError()
             else:
+                path = self.get_value_path(name)
                 self.values[name] = None
                 self.value_indexes[name] = None
                 logger.info('Initializing data file for grid "{}" of size {}...'.format(name, value_shape))
-                if not self.has_item(self.get_value_path(name)):
-                    self.allocate_item(name, self.get_value_path(name), value_shape, dtype=dtype)
+                if not self.has_item(path=path):
+                    self.allocate_item(name, path, value_shape, dtype=dtype)
                     self.allocate_item(f'{name}_index', self.get_index_path(name), grid_shape, dtype=bool)
                 logger.info('Skipped memory initialization for grid "{}". Will read random slices from storage.'.format(name))
 
@@ -300,7 +301,7 @@ class ArrayGrid(Grid):
         return ii
 
     def has_value_index(self, name):
-        return name in self.value_indexes and self.has_item(self.get_index_path(name))
+        return name in self.value_indexes and self.has_item(name=name)
 
     def get_value_index(self, name, s=None):
         if self.has_value_index(name):
@@ -399,9 +400,9 @@ class ArrayGrid(Grid):
         idx = self.get_nearest_index(**kwargs)
         return self.get_values_at(idx, s, names=names)
 
-    def get_values_at(self, idx, s=None, names=None, raw=False, pre_process=None, cache_key=()):
+    def get_values_at(self, idx, s=None, names=None, raw=False, pre_process=None, cache_key_prefix=()):
         names = names or self.values.keys()
-        return {name: self.get_value_at(name, idx, s=s, raw=raw, pre_process=pre_process, cache_key=cache_key) for name in names}
+        return {name: self.get_value_at(name, idx, s=s, raw=raw, pre_process=pre_process, cache_key_prefix=cache_key_prefix) for name in names}
 
     def get_value(self, name, s=None, squeeze=False, **kwargs):
         idx = self.get_index(**kwargs)

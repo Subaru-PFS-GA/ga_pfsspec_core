@@ -73,10 +73,11 @@ class RbfGrid(Grid):
                 self.values[name] = np.full(valueshape, np.nan)
                 logger.info('Initialized memory for RBF "{}" of size {}.'.format(name, valueshape))
             else:
+                path = self.get_value_path(name)
                 self.values[name] = None
                 logger.info('Initializing data file for RBF "{}" of size {}...'.format(name, valueshape))
-                if not self.has_item(self.get_value_path(name)):
-                    self.allocate_item(name, self.get_value_path(name), valueshape, dtype=float)
+                if not self.has_item(path=path):
+                    self.allocate_item(name, path, valueshape, dtype=float)
                 logger.info('Skipped memory initialization for RBF "{}". Will read random slices from storage.'.format(name))
 
     def allocate_value(self, name, shape=None):
@@ -129,7 +130,7 @@ class RbfGrid(Grid):
         if self.preload_arrays:
             return name in self.values and self.values[name] is not None
         else:
-            return name in self.values and self.has_item(name + '/rbf/xi')
+            return name in self.values and self.has_item(path=name + '/rbf/xi')
 
     def has_error(self, name):
         # TODO: implement error propagation if error is available

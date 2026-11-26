@@ -196,51 +196,51 @@ class TestArrayGrid(TestBase):
         self.init_full_grid(grid)
 
         values = grid.get_values(a=1, b=20)
-        self.assertEquals(2, len(values))
-        self.assertEquals((10,), values['U'].shape)
-        self.assertEquals((100,), values['V'].shape)
+        self.assertEqual(2, len(values))
+        self.assertEqual((10,), values['U'].shape)
+        self.assertEqual((100,), values['V'].shape)
 
         values = grid.get_values(a=1)
-        self.assertEquals(2, len(values))
-        self.assertEquals((3, 10), values['U'].shape)
-        self.assertEquals((3, 100), values['V'].shape)
+        self.assertEqual(2, len(values))
+        self.assertEqual((3, 10), values['U'].shape)
+        self.assertEqual((3, 100), values['V'].shape)
 
         values = grid.get_values(b=20)
-        self.assertEquals(2, len(values))
-        self.assertEquals((5, 10), values['U'].shape)
-        self.assertEquals((5, 100), values['V'].shape)
+        self.assertEqual(2, len(values))
+        self.assertEqual((5, 10), values['U'].shape)
+        self.assertEqual((5, 100), values['V'].shape)
 
     def test_get_nearest_values(self):
         grid = self.create_new_grid()
         self.init_full_grid(grid)
         values = grid.get_nearest_values(a=1.1, b=27)
-        self.assertEquals(2, len(values))
-        self.assertEquals((10,), values['U'].shape)
-        self.assertEquals((100,), values['V'].shape)
+        self.assertEqual(2, len(values))
+        self.assertEqual((10,), values['U'].shape)
+        self.assertEqual((100,), values['V'].shape)
 
     def test_get_values_at(self):
         grid = self.create_new_grid()
         self.init_full_grid(grid)
         values = grid.get_values_at((1, 1))
-        self.assertEquals(2, len(values))
-        self.assertEquals((10,), values['U'].shape)
-        self.assertEquals((100,), values['V'].shape)
+        self.assertEqual(2, len(values))
+        self.assertEqual((10,), values['U'].shape)
+        self.assertEqual((100,), values['V'].shape)
 
     def test_get_value(self):
         grid = self.create_new_grid()
         self.init_full_grid(grid)
         
         value = grid.get_value('U')
-        self.assertEquals((5, 3, 10,), value.shape)
+        self.assertEqual((5, 3, 10,), value.shape)
 
         value = grid.get_value('U', a=1)
-        self.assertEquals((3, 10,), value.shape)
+        self.assertEqual((3, 10,), value.shape)
 
         value = grid.get_value('U', slice(2, 5), b=20)
-        self.assertEquals((5, 3,), value.shape)
+        self.assertEqual((5, 3,), value.shape)
 
         value = grid.get_value('U', slice(2, 5), a=1, b=20)
-        self.assertEquals((3,), value.shape)
+        self.assertEqual((3,), value.shape)
 
     def test_get_value_sliced(self):
         grid = self.create_new_grid()
@@ -248,36 +248,36 @@ class TestArrayGrid(TestBase):
         grid.slice = np.s_[0:4, 1:3]
         
         value = grid.get_value('U')
-        self.assertEquals((4, 2, 10,), value.shape)
+        self.assertEqual((4, 2, 10,), value.shape)
 
         value = grid.get_value('U', a=1)
-        self.assertEquals((2, 10,), value.shape)
+        self.assertEqual((2, 10,), value.shape)
 
         value = grid.get_value('U', slice(2, 5), b=20)
-        self.assertEquals((4, 3,), value.shape)
+        self.assertEqual((4, 3,), value.shape)
 
         value = grid.get_value('U', slice(2, 5), a=1, b=20)
-        self.assertEquals((3,), value.shape)
+        self.assertEqual((3,), value.shape)
 
     def test_get_nearest_value(self):
         grid = self.create_new_grid()
         self.init_full_grid(grid)
 
         value = grid.get_nearest_value('U', a=1.1, b=27)
-        self.assertEquals((10,), value.shape)
+        self.assertEqual((10,), value.shape)
 
         value = grid.get_nearest_value('U', slice(2, 5), a=1.1, b=27)
-        self.assertEquals((3,), value.shape)
+        self.assertEqual((3,), value.shape)
 
     def test_get_value_at(self):
         grid = self.create_new_grid()
         self.init_full_grid(grid)
 
         value = grid.get_value_at('U', (1, 1))
-        self.assertEquals((10,), value.shape)
+        self.assertEqual((10,), value.shape)
 
         value = grid.get_value_at('U', ([1,1], [2,2]))
-        self.assertEquals((2, 10,), value.shape)
+        self.assertEqual((2, 10,), value.shape)
 
     def test_interpolate_value_linear1d(self):
         grid = self.create_new_grid_1D()
@@ -299,7 +299,7 @@ class TestArrayGrid(TestBase):
         self.init_full_grid(grid)
         value, params = grid.interpolate_value_spline('U', 'a', a=2.7, b=18)
         self.assertIsNotNone(value)
-        self.assertEquals({'a': 2.7, 'b': 20.0}, params)
+        self.assertEqual({'a': 2.7, 'b': 20.0}, params)
 
     def test_save(self):
         grid = self.create_new_grid()
@@ -347,10 +347,10 @@ class TestArrayGrid(TestBase):
         grid.load(os.path.join(self.PFSSPEC_TEST_PATH, self.get_filename('.h5')), format='h5')
 
         value = grid.get_value('U', a=2, b=20)
-        self.assertEquals((10,), value.shape)
+        self.assertEqual((10,), value.shape)
 
         value = grid.get_value('U', slice(2, 5), a=2, b=20)
-        self.assertEquals((3,), value.shape)
+        self.assertEqual((3,), value.shape)
 
     def test_load_lazy_slice(self):
         grid = self.create_new_grid()
@@ -365,7 +365,7 @@ class TestArrayGrid(TestBase):
         grid.load(os.path.join(self.PFSSPEC_TEST_PATH, self.get_filename('.h5')), format='h5')
 
         value = grid.get_value('U', s=slice(None), a=2, b=20)
-        self.assertEquals((10,), value.shape)
+        self.assertEqual((10,), value.shape)
         value = grid.get_value('U', s=slice(2, 5), a=2, b=20)
-        self.assertEquals((3,), value.shape)
+        self.assertEqual((3,), value.shape)
 

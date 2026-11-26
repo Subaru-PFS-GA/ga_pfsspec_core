@@ -96,6 +96,8 @@ class Dataset(PfsObject):
         Loads dataset constants from a file.
         """
 
+        # TODO: how to get the path for constants in HDF5?
+
         constants = {}
         for p in self.constants:
             if self.has_item(p):

@@ -138,7 +138,7 @@ class Grid(PfsObject):
         constants = {}
         for p in self.constants:
             path = '/'.join((self.PREFIX_GRID, self.PREFIX_CONST, p))
-            if self.has_item(path):
+            if self.has_item(path=path):
                 constants[p] = self.load_item(path, np.ndarray)
         self.constants = constants
 
@@ -170,7 +170,7 @@ class Grid(PfsObject):
         # New scheme: axes names are prefixed with an order number
         
         path = '/'.join((self.PREFIX_GRID, self.PREFIX_AXIS, str(0)))
-        if self.has_item(path):
+        if self.has_item(path=path):
             self.axes = self.load_axes_new()
         else:
             self.axes = self.load_axes_old()
@@ -182,7 +182,7 @@ class Grid(PfsObject):
 
         for i, p, axis in self.enumerate_axes():
             path = '/'.join((self.PREFIX_GRID, self.PREFIX_AXIS, str(i), p))
-            if self.has_item(path):
+            if self.has_item(path=path):
                 self.axes[p].order = i
                 self.axes[p].values = self.load_item(path, np.ndarray)
                 axes[p] = self.axes[p]
@@ -198,7 +198,7 @@ class Grid(PfsObject):
 
         for p in self.axes:
             path = '/'.join((self.PREFIX_GRID, self.PREFIX_AXIS, p))
-            if self.has_item(path):
+            if self.has_item(path=path):
                 self.axes[p].values = self.load_item(path, np.ndarray)
                 axes[p] = self.axes[p]
 

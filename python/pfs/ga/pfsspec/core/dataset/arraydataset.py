@@ -245,24 +245,28 @@ class ArrayDataset(Dataset):
         """
 
         for name in self.enum_values():
+            value_path = self.get_value_path(name)
+            value_shape = s if s is not None else self.get_item_shape(value_path)
+
             if self.preload_arrays:
-                if s is not None:
-                    logger.info('Loading dataset value array "{}" of size {}'.format(name, s))
-                    self.values[name][s] = self.load_item(self.get_value_path(name), np.ndarray, s=s)
-                    logger.info('Loaded dataset value array "{}" of size {}'.format(name, s))
+
+                logger.info(f'Loading dataset value array "{name}" of size {value_shape}')
+
+                if s is not None:    
+                    self.values[name][s] = self.load_item(value_path, np.ndarray, s=s)
+                    
                 else:
-                    logger.info('Loading dataset value array "{}" of size {}'.format(name, self.value_shapes[name]))
-                    self.values[name] = self.load_item(self.get_value_path(name), np.ndarray)
-                    logger.info('Loaded dataset value array "{}" of size {}'.format(name, self.value_shapes[name]))
+                    self.values[name] = self.load_item(value_path, np.ndarray)
+
+                logger.info(f'Loaded dataset value array "{name}" of size {value_shape}')
 
                 if self.values[name] is not None:
                     self.value_shapes[name] = self.values[name].shape[1:]
                     self.value_dtypes[name] = self.values[name].dtype
             else:
                 # When lazy-loading, we simply ignore the slice
-                shape = self.get_item_shape(self.get_value_path(name))
-                if shape is not None:
-                    self.value_shapes[name] = shape[1:]
+                if value_shape is not None:
+                    self.value_shapes[name] = value_shape[1:]
                 else:
                     self.value_shapes[name] = None
                 self.value_dtypes[name] = self.get_item_dtype(self.get_value_path(name))

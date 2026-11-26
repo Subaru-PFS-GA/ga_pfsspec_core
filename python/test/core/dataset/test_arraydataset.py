@@ -154,9 +154,9 @@ class TestArrayDataset(TestBase):
         ds.save(filename, format=format)
         ds.allocate_values(size)
         with h5py.File(ds.filename, 'r') as f:
-            self.assertEqual((size, 6000), f['flux'].shape)
-            self.assertEqual((size, 6000), f['error'].shape)
-            self.assertEqual((size, 6000), f['mask'].shape)
+            self.assertEqual((size, 6000), f['dataset/arrays/flux/value'].shape)
+            self.assertEqual((size, 6000), f['dataset/arrays/error/value'].shape)
+            self.assertEqual((size, 6000), f['dataset/arrays/mask/value'].shape)
 
         if os.path.isfile(filename):
             os.remove(filename)
@@ -174,9 +174,9 @@ class TestArrayDataset(TestBase):
             ds.init_values()
             ds.load(filename, format)
             self.assertEqual((100, 4), ds.params.shape)
-            self.assertEqual((100, 5000), ds.values['flux'].shape)
-            self.assertEqual((100, 5000), ds.values['error'].shape)
-            self.assertEqual((100, 5000), ds.values['mask'].shape)
+            self.assertEqual((100, 6000), ds.values['flux'].shape)
+            self.assertEqual((100, 6000), ds.values['error'].shape)
+            self.assertEqual((100, 6000), ds.values['mask'].shape)
 
     def test_load_chunked(self):
         format = 'h5'
@@ -188,7 +188,7 @@ class TestArrayDataset(TestBase):
         ds.load(filename, format)
         self.assertEqual((10000, 4), ds.params.shape)
         self.assertIsNone(ds.values['flux'])
-        self.assertEqual((5000,), ds.value_shapes['flux'])
+        self.assertEqual((6000,), ds.value_shapes['flux'])
         self.assertEqual(float, ds.value_dtypes['flux'])
         self.assertEqual(int, ds.value_dtypes['mask'])
 
@@ -283,11 +283,11 @@ class TestArrayDataset(TestBase):
         self.assertIsNotNone(ds.values['error'])
 
         v = ds.get_value('flux', idx=slice(0, 10, None))
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
 
         v = ds.get_value('mask', idx=np.arange(20, 30, dtype=int))
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(int, v.dtype)
 
     def test_get_value_nochunk(self):
@@ -299,15 +299,15 @@ class TestArrayDataset(TestBase):
         ds.load(filename, format)
 
         v = ds.get_value('flux', idx=slice(0, 10, None))
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
 
         v = ds.get_value('error', idx=np.arange(30, 20, -1, dtype=int))
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
 
         v = ds.get_value('mask', idx=np.arange(20, 30, dtype=int))
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(int, v.dtype)
 
     def test_get_value_chunk(self):
@@ -324,27 +324,27 @@ class TestArrayDataset(TestBase):
 
         # Read with cold cache
         v = ds.get_value('flux', idx=slice(0, 10, None), chunk_size=1000, chunk_id=0)
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
         self.assertIsNotNone(ds.values['flux'])
         self.assertIsNone(ds.values['error'])
 
         # Read with cold cache, reverse order indexing
         v = ds.get_value('error', idx=np.arange(30, 20, -1, dtype=int), chunk_size=1000, chunk_id=0)
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
         self.assertIsNotNone(ds.values['flux'])
         self.assertIsNotNone(ds.values['error'])
         
         # Read with hot cache
         v = ds.get_value('error', idx=slice(0, 10, None), chunk_size=1000, chunk_id=0)
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
 
         # Read partial chunk
         v = ds.get_value('error', idx=slice(0, 10, None), chunk_size=3000, chunk_id=3)
-        self.assertEqual((10, 5000), v.shape)
-        self.assertEqual((1000, 5000), ds.values['error'].shape)
+        self.assertEqual((10, 6000), v.shape)
+        self.assertEqual((1000, 6000), ds.values['error'].shape)
         self.assertEqual(float, v.dtype)
 
     def test_set_value_preload(self):
@@ -358,14 +358,14 @@ class TestArrayDataset(TestBase):
         self.assertIsNotNone(ds.values['flux'])
         self.assertIsNotNone(ds.values['error'])
 
-        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 5000))
+        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 6000))
         ds.set_value('flux', v, idx=slice(0, 10, None))
 
-        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 5000))
+        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 6000))
         ds.set_value('error', v, idx=np.arange(20, 30))
 
         # Reverse order indexing
-        v = np.int32(np.random.normal(0.0, 0.1, size=(10, 5000)) > 0.2)
+        v = np.int32(np.random.normal(0.0, 0.1, size=(10, 6000)) > 0.2)
         ds.set_value('mask', v, idx=np.arange(30, 20, -1, dtype=int))
 
     def test_set_value_nochunk(self):
@@ -380,14 +380,14 @@ class TestArrayDataset(TestBase):
         self.assertIsNone(ds.values['error'])
         self.assertIsNone(ds.values['mask'])
 
-        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 5000))
+        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 6000))
         ds.set_value('flux', v, idx=slice(0, 10, None))
 
-        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 5000))
+        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 6000))
         ds.set_value('error', v, idx=np.arange(20, 30, dtype=int))
 
         # Reverse order indexing
-        v = np.int32(np.random.normal(0.0, 0.1, size=(10, 5000)) > 0.2)
+        v = np.int32(np.random.normal(0.0, 0.1, size=(10, 6000)) > 0.2)
         ds.set_value('mask', v, idx=np.arange(30, 20, -1, dtype=int))
 
         self.assertIsNone(ds.values['flux'])
@@ -409,21 +409,21 @@ class TestArrayDataset(TestBase):
         self.assertFalse(ds.cache_dirty)
 
         # Write to the cache
-        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 5000))
+        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 6000))
         ds.set_value('flux', v, idx=slice(0, 10, None), chunk_size=1000, chunk_id=0)
         self.assertTrue(ds.cache_dirty)
         self.assertIsNotNone(ds.values['flux'])
         self.assertIsNone(ds.values['error'])
 
         # Write to the cache, params will be written to the disk directly
-        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 5000))
+        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 6000))
         ds.set_value('error', v, idx=slice(0, 10, None), chunk_size=1000, chunk_id=0)
         self.assertTrue(ds.cache_dirty)
         self.assertIsNotNone(ds.values['flux'])
         self.assertIsNotNone(ds.values['error'])
 
         # Force flush before writing another slice
-        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 5000))
+        v = 1e-17 * np.random.normal(1.0, 0.1, size=(10, 6000))
         ds.set_value('error', v, idx=slice(0, 10, None), chunk_size=1000, chunk_id=1)
         self.assertTrue(ds.cache_dirty)
         self.assertIsNone(ds.values['flux'])
@@ -440,14 +440,14 @@ class TestArrayDataset(TestBase):
         # Read with cold cache
         v = ds.get_value('flux', idx=np.arange(30, 20, -1, dtype=int), chunk_size=1000, chunk_id=0)
         v = ds.get_value('error', idx=np.arange(30, 20, -1, dtype=int), chunk_size=1000, chunk_id=0)
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
         self.assertIsNotNone(ds.values['flux'])
         self.assertIsNotNone(ds.values['error'])
 
         # Read from different chunk, this forces a cache reset
         v = ds.get_value('error', idx=slice(0, 10, None), chunk_size=1000, chunk_id=1)
-        self.assertEqual((10, 5000), v.shape)
+        self.assertEqual((10, 6000), v.shape)
         self.assertEqual(float, v.dtype)
         self.assertIsNone(ds.values['flux'])
         self.assertIsNotNone(ds.values['error'])

@@ -586,6 +586,8 @@ class PfsObject():
                                 ns.extend([slice(None)] * (len(g[name].shape) - len(s) + 1))
                             else:
                                 ns.append(ss)
+
+                        # TODO: tuple(ns) and list(ns) work differently. Revisit this sometime
                         s = tuple(ns)
 
                         # Calculate the output shape based on the input slice

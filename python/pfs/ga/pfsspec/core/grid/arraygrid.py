@@ -458,6 +458,7 @@ class ArrayGrid(Grid):
         
         if self.value_cache is not None:
             self.value_cache.push(cache_key, v)
+            logger.trace(f'Value at {idx} added to cache.')
 
         return v
 

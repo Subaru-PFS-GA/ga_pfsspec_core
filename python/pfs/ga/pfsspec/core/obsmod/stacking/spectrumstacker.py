@@ -96,7 +96,7 @@ class SpectrumStacker():
 
         # Call the trace hook to plot the input spectra
         if self.trace is not None:
-            self.trace.on_coadd_start_stack(
+            self.trace.on_start_stack(
                 { 'any': spectra },
                 self.mask_no_data_bit,
                 self.mask_exclude_bits
@@ -147,6 +147,8 @@ class SpectrumStacker():
         stacked_line_weight = np.zeros(shape, dtype=flux_dtype)
 
         for i, spec in enumerate(spectra):
+            spec = spec.copy()
+
             # TODO: Do we need to rescale the flux when correcting for the Doppler shift?
             # TODO: Move the redshifting to the resampler class
             if v_corr is not None:
@@ -184,12 +186,6 @@ class SpectrumStacker():
             #             (wave_edges[0] <= target_wave_edges[:-1]) & (target_wave_edges[1:] <= wave_edges[-1])
             # wave_edges_mask = (wave_edges[0] <= target_wave_edges) & (target_wave_edges <= wave_edges[-1])
 
-            # TODO: this assumes that the mask bits are the same for every spectrum but this is not
-            #       necessarily the case
-            mask = self.resampler.resample_mask(wave, wave_edges, spec.mask,
-                                                target_wave=target_wave[wave_mask],
-                                                target_wave_edges=target_wave_edges[wave_edges_mask])
-
             flux, flux_err, resampler_mask = self.resampler.resample_flux(
                 wave, wave_edges, spec.flux, spec.flux_err,
                 target_wave=target_wave[wave_mask],
@@ -200,17 +196,26 @@ class SpectrumStacker():
                     wave, wave_edges, spec.flux_sky, spec.flux_err,
                     target_wave=target_wave[wave_mask],
                     target_wave_edges=target_wave_edges[wave_edges_mask])
+
+            # Assumes that the mask bits are the same for every spectrum
+            # Mask is calculated as a logical OR of the input bits
+            spec_mask = self.resampler.resample_mask(wave, wave_edges, spec.mask,
+                                                target_wave=target_wave[wave_mask],
+                                                target_wave_edges=target_wave_edges[wave_edges_mask])
             
             # Calculate the weight vector for each pixel of the current spectrum
             # TODO: use exposure time or we're happy with weighting by relative error?
             weight = 1.0 / flux_err ** 2
+
+            # Only consider that part of the mask where the flux could be calculated and the weight is non-zero
+            weight_mask = np.isfinite(weight) & (weight > 0)
             
             # Give zero weight to masked pixels
             if self.mask_exclude_bits is not None:
-                if mask.dtype == bool:
-                    weight[mask] = 0
+                if spec_mask.dtype == bool:
+                    weight[spec_mask] = 0
                 else:
-                    weight[(mask & self.mask_exclude_bits) != 0] = 0
+                    weight[(spec_mask & self.mask_exclude_bits) != 0] = 0
             
             # TODO: add trace hook
 
@@ -220,23 +225,7 @@ class SpectrumStacker():
             if has_sky:
                 stacked_flux_sky[wave_mask] = stacked_flux_sky[wave_mask] + np.where(resampler_mask, flux_sky, 0.0)
 
-            # Stack the mask
-            
-            # Only consider that part of the mask where the flux could be calculated and the weight is non-zero
-            weight_mask = np.isfinite(weight) & (weight > 0)
-
-            # Resampler_mask is True for the pixels where the flux could be calculated by the interpolator
-            
-            if mask.dtype == bool:
-                mask_update = np.where(resampler_mask, mask, False)
-            else:
-                mask_update = np.where(resampler_mask, mask, self.mask_no_data_bit)
-
-            # TODO: some mask bits may need to be &-ed instead of |-d
-            stacked_mask[wave_mask] = np.where(weight_mask, stacked_mask[wave_mask] | mask_update, stacked_mask[wave_mask])
-
             # Stack the continuum normalized flux too
-
             if has_line:
                 line, line_err, resampler_mask = self.resampler.resample_line(
                     wave, wave_edges, spec.line, spec.line_err,
@@ -248,16 +237,34 @@ class SpectrumStacker():
 
                 # Give zero weight to masked pixels
                 if self.mask_exclude_bits is not None:
-                    if mask.dtype == bool:
-                        weight[mask] = 0
+                    if spec_mask.dtype == bool:
+                        weight[spec_mask] = 0
                     else:
-                        weight[(mask & self.mask_exclude_bits) != 0] = 0
+                        weight[(spec_mask & self.mask_exclude_bits) != 0] = 0
 
                 # Substitute masked pixels with 1.0 (continuum level = no information)
                 stacked_line[wave_mask] = stacked_line[wave_mask] + weight * np.where(resampler_mask, line, 1.0)
                 stacked_line_weight[wave_mask] = stacked_line_weight[wave_mask] + np.where(resampler_mask, weight, 0.0)
 
                 # TODO: add trace hook
+
+            # Stack the mask. The final mask consists of
+            # - the input mask bits, but the excluded bits are all zeroed out
+            # - the no-data bit for pixels where the flux could not be calculated
+            
+            # Zero out the excluded mask bits
+            if self.mask_exclude_bits is not None and spec_mask.dtype != bool:
+                mask_update = spec_mask & ~self.mask_exclude_bits
+            else:
+                mask_update = spec_mask.copy()
+
+            # Resampler_mask is True for the pixels where the flux could be calculated by the interpolator
+            if mask_update.dtype == bool:
+                mask_update = np.where(resampler_mask, mask_update, False)
+            else:
+                mask_update = np.where(resampler_mask, mask_update, self.mask_no_data_bit)
+
+            stacked_mask[wave_mask] = np.where(weight_mask, stacked_mask[wave_mask] | mask_update, stacked_mask[wave_mask])
 
         # TODO: add trace hook
 
@@ -273,8 +280,6 @@ class SpectrumStacker():
                 stacked_line_err = np.sqrt(1 / stacked_line_weight)
                 stacked_line_err[~np.isfinite(stacked_line_err)] = 0.0
 
-        # Mask out bins where the weight is zero
-        stacked_mask = np.where(stacked_flux_weight == 0, stacked_mask | self.mask_no_data_bit, stacked_mask)
 
         # Create a new Spectrum object
         spec = self.spectrum_type()
@@ -291,11 +296,14 @@ class SpectrumStacker():
         else:
             raise NotImplementedError()
 
-        spec.is_flux_calibrated = is_flux_calibrated
-        spec.mask_flags = mask_flags
-
         spec.wave = target_wave
         spec.wave_edges = target_wave_edges
+
+        # Mask out bins where the weight is zero
+        stacked_mask = np.where(stacked_flux_weight == 0, stacked_mask | self.mask_no_data_bit, stacked_mask)
+        spec.mask_flags = mask_flags
+
+        spec.is_flux_calibrated = is_flux_calibrated
         spec.flux = stacked_flux
         spec.flux_err = stacked_flux_err
         spec.mask = stacked_mask
@@ -318,57 +326,10 @@ class SpectrumStacker():
             spec.calculate_snr(self.snr, mask_bits=mask_bits)
 
         if self.trace is not None:
-            self.trace.on_coadd_finish_stack(
+            self.trace.on_finish_stack(
                 { 'any': [spec] },
                 self.mask_no_data_bit,
                 self.mask_exclude_bits)
-
-        return spec
-
-    def merge(self, spectra: dict):
-        
-        """
-        Merge spectra from multiple arms into a single spectrum.
-
-        Parameters
-        ----------
-        spectra : dict
-            Dict of Spectrum objects
-        """
-
-        # TODO: we currently assume that each arm has only one spectrum
-        assert all([ len(spectra[arm]) == 1 for arm in spectra ])
-
-        # Sort arms by wavelength
-        sorted_arms = sorted(spectra.keys(), key=lambda arm: np.min(spectra[arm][0].wave))
-
-        def concatenate_vectors(vfunc):
-            if all(vfunc(spectra[arm][0]) is not None for arm in sorted_arms):
-                return np.concatenate([ vfunc(spectra[arm][0]) for arm in sorted_arms ])
-            else:
-                return None
-
-        # Create a new Spectrum object
-        spec = self.spectrum_type()
-
-        # Concatenate spectra from different arms
-        # TODO: figure out how to iterate over all vectors in the Spectrum class
-        spec.wave = concatenate_vectors(lambda s: s.wave)
-        spec.wave_edges = concatenate_vectors(lambda s: s.wave_edges)
-        spec.flux = concatenate_vectors(lambda s: s.flux)
-        spec.flux_err = concatenate_vectors(lambda s: s.flux_err)
-        spec.flux_sky = concatenate_vectors(lambda s: s.flux_sky)
-        spec.flux_model = concatenate_vectors(lambda s: s.flux_model)
-        spec.line = concatenate_vectors(lambda s: s.line)
-        spec.line_err = concatenate_vectors(lambda s: s.line_err)
-        spec.line_model = concatenate_vectors(lambda s: s.line_model)
-        spec.corr = concatenate_vectors(lambda s: s.flux_corr)
-        spec.mask = concatenate_vectors(lambda s: s.mask)
-        spec.weight = concatenate_vectors(lambda s: s.weight)
-        spec.cont = concatenate_vectors(lambda s: s.cont)
-
-        if self.trace is not None:
-            self.trace.on_coadd_finish_merged(spec)
 
         return spec
 

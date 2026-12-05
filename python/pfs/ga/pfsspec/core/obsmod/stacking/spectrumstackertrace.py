@@ -68,7 +68,7 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
         self.plot_stack_spec = get_arg('plot_stack_spec', self.plot_stack_spec, args)
         self.plot_merged_spec = get_arg('plot_merged_spec', self.plot_merged_spec, args)
 
-    def on_coadd_start_stack(self, spectra, no_continuum_bit, exclude_bits):
+    def on_start_stack(self, spectra, no_continuum_bit, exclude_bits):
         """
         Fired when the coaddition process starts.
         
@@ -99,7 +99,7 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
 
             self.flush_figures()
 
-    def on_coadd_finish_stack(self, coadd_spectra, no_continuum_bit, exclude_bits):
+    def on_finish_stack(self, coadd_spectra, no_continuum_bit, exclude_bits):
         """
         Fired when the coaddition process finishes.
         
@@ -126,24 +126,3 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
 
         self.flush_figures()
     
-    def on_coadd_finish_merged(self, merged_spectrum):
-        """
-        Fired when the coaddition process finishes and the merged spectrum is created.
-        
-        Parameters
-        ----------
-        merged_spectrum : PfsSpectrum
-            The merged spectrum.
-        """
-
-        if self.plot_merged is None and self.plot_level >= Trace.PLOT_LEVEL_DEBUG \
-            or self.plot_merged:
-
-            for key, options in self.plot_merged_spec.items():
-                self._plot_spectrum(key,
-                                    arm='all',
-                                    spectrum=merged_spectrum,
-                                    options=SpectrumPlotOptions(**options),
-                                    title='Coadd merged spectrum - {id}')
-
-        self.flush_figures()

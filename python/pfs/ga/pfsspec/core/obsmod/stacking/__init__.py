@@ -1,2 +1,4 @@
+from .spectrummerger import SpectrumMerger
+from .spectrummergertrace import SpectrumMergerTrace
 from .spectrumstacker import SpectrumStacker
 from .spectrumstackertrace import SpectrumStackerTrace

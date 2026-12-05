@@ -378,6 +378,7 @@ class SpectrumPlot(Diagram):
 
         m = None
         l = None
+        ss = style
 
         scale_to_flux = []
         scale_to_err = []

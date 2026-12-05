@@ -55,7 +55,9 @@ class SpectrumPlot(Diagram):
         
         super().__init__(ax, title=title, diagram_axes=diagram_axes, orig=orig)
 
+        # Special axes for the mask and plotting the flux correction function
         self._mask_ax = None
+        self._corr_ax = None
 
         self._validate()
 
@@ -254,6 +256,11 @@ class SpectrumPlot(Diagram):
             Dictionary with mask bit labels.
         include_nan : bool
             Include a label for NaN and INF values.
+
+        Returns
+        -------
+        tuple
+            Mask axis and maximum bit index to display.
         """
 
         # r is the maximum bit index to display on the mask axis
@@ -305,6 +312,27 @@ class SpectrumPlot(Diagram):
                 self._mask_ax.tick_params(axis='y', which='both', **styles.mask_label_font())
 
         return self._mask_ax, r
+
+    def get_corr_axis(self):
+        """
+        Get the axis for plotting the flux correction function.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+            Axis for plotting the flux correction function.
+        """
+
+        if self._corr_ax is None:
+            self._corr_ax = self._ax.twinx()
+
+            # Remove ticks and labels and the even the axis lines
+            self._corr_ax.set_yticks([])
+            self._corr_ax.set_ylabel('')
+            for spine in self._corr_ax.spines.values():
+                spine.set_visible(False)
+
+        return self._corr_ax
 
     def plot_spectrum(
             self,
@@ -424,11 +452,12 @@ class SpectrumPlot(Diagram):
 
         # Plot flux correction vector
         if options.plot_flux_corr and vectors.flux_corr is not None:
-            scale_to_flux.append(vectors.flux_corr)
+            # scale_to_flux.append(vectors.flux_corr)
 
             l2 = safe_plot(vectors.wave[wave_mask],
                            vectors.flux_corr[wave_mask],
                            None,
+                           ax=self.get_corr_axis(),
                            zorder=SpectrumPlot.Z_ORDER_MODEL,
                            **styles.green_line(**style))
             l = l if l is not None else l2

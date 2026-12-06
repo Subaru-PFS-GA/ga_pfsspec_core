@@ -50,6 +50,7 @@ class ReadOnlyCache():
         self.hits = None
         self.misses = None
         self.pushes = None
+        self.pushes_since_flush = None
         self.reset_counters()
 
     def __len__(self):
@@ -69,6 +70,7 @@ class ReadOnlyCache():
         self.hits = 0
         self.misses = 0
         self.pushes = 0
+        self.pushes_since_flush = 0
 
     def sanitize_key(self, key):
         if isinstance(key, tuple):
@@ -94,14 +96,15 @@ class ReadOnlyCache():
         return cached
 
     def push(self, key, value):
-        if self.auto_flush_after is not None and self.pushes >= self.auto_flush_after:
+        if self.auto_flush_after is not None and self.pushes_since_flush >= self.auto_flush_after:
             self.flush()
-            self.pushes = 0
+            self.pushes_since_flush = 0
 
         key = self.sanitize_key(key)
         if key not in self.dict:
             self.dict[key] = CacheItem(datetime.now(), value)
             self.pushes += 1
+            self.pushes_since_flush += 1
         else:
             raise Exception('Duplicate key in cache.')
 

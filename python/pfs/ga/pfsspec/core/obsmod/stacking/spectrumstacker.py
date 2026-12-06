@@ -7,6 +7,15 @@ from ... import Physics
 from ..resampling import Interp1dResampler, FluxConservingResampler, Binning
 
 class SpectrumStacker():
+    """
+    Stack multiple exposures into a single spectrum.
+    
+    The input spectra are resampled to a common wavelength grid before their
+    fluxes are combined. Both the flux and the line density are resampled, if
+    available. If normalize_cont is True, the continuum-normalized fluxes are
+    calculated automatically. When apply_flux_corr is True, the flux correction
+    is applied to the flux before stacking.
+    """
     # Base class for stacking multiple observations
 
     # For now, we assume that the spectra are in the same velocity frame

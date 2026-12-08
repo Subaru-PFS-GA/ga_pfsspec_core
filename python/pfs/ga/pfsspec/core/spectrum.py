@@ -293,6 +293,46 @@ class Spectrum(PfsObject):
                 mask2 = Spectrum.get_mask_as_int(wave, mask2, bits=bits2)
                 return np.bitwise_or(mask1, mask2)
 
+    def append_mask(self, mask, mask_bits=MASK_DEFAULT):
+        """
+        Append mask bits to the spectrum mask
+
+        Parameters:
+        -----------
+        mask: array of bool
+            Mask to append. True means valid values.
+        mask_bits: int
+            Bit to set in the mask.
+        """
+
+        if self.mask is None:
+            self.mask = mask
+        elif self.mask.dtype == bool:
+            self.mask &= mask
+        else:                           
+            # self.mask is a bit mask
+            # mask is True where the bit must be flipped to 1
+            self.mask = np.where(mask, self.mask, self.mask | mask_bits)
+
+    def reset_mask(self, mask_bits=MASK_DEFAULT):
+        """
+        Reset mask bits in the spectrum mask
+
+        Parameters:
+        -----------
+        mask_bits: int
+            Bit to reset in the mask.
+        """
+
+        if self.mask is None:
+            return
+        elif self.mask.dtype == bool:
+            self.mask[:] = True
+        else:
+            # self.mask is a bit mask
+            # mask is True where the bits must be flipped to 0
+            self.mask &= ~mask_bits
+
     #endregion
         
     def apply_redshift(self, z):

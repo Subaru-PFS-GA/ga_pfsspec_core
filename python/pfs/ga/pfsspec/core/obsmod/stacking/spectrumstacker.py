@@ -214,7 +214,8 @@ class SpectrumStacker():
             
             # Calculate the weight vector for each pixel of the current spectrum
             # TODO: use exposure time or we're happy with weighting by relative error?
-            weight = 1.0 / flux_err ** 2
+            with np.errstate(divide='ignore', invalid='ignore'):
+                weight = 1.0 / flux_err ** 2
 
             # Only consider that part of the mask where the flux could be calculated and the weight is non-zero
             weight_mask = np.isfinite(weight) & (weight > 0)
@@ -242,7 +243,8 @@ class SpectrumStacker():
                     target_wave_edges=target_wave_edges[wave_edges_mask]
                 )
 
-                weight = 1.0 / line_err ** 2
+                with np.errstate(divide='ignore', invalid='ignore'):
+                    weight = 1.0 / line_err ** 2
 
                 # Give zero weight to masked pixels
                 if self.mask_exclude_bits is not None:

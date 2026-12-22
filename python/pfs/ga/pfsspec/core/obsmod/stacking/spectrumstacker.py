@@ -265,7 +265,7 @@ class SpectrumStacker():
             
             # Zero out the excluded mask bits
             if self.mask_exclude_bits is not None and spec_mask.dtype != bool:
-                mask_update = spec_mask & ~self.mask_exclude_bits
+                mask_update = spec_mask & ~np.asarray(self.mask_exclude_bits, dtype=spec_mask.dtype)
             else:
                 mask_update = spec_mask.copy()
 

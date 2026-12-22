@@ -28,7 +28,7 @@ class DiagramPage():
         self.__margins = margins if margins is not None else (1, 0.5, 1, 1) # in
         self.__gutters = gutters if gutters is not None else (0.75, 1.0)
         self.__diagram_size = diagram_size if diagram_size is not None else (3.0, 2.0)
-        self.__dpi = dpi if dpi is not None else 96
+        self.__dpi = dpi if dpi is not None else 240
         self.__font_size = font_size if font_size is not None else 8
 
         self.__ax = {}

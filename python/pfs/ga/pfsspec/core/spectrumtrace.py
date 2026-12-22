@@ -36,6 +36,9 @@ class SpectrumTrace():
             title = None,
             page_options=None,
             **kwargs):
+
+        # TODO: remove args plot_spectrum etc.
+        #       check calls in tempfittrace and update
         
         """
         Plot a single spectrum, optinally along with a template.

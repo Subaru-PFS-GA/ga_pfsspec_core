@@ -66,6 +66,7 @@ class Spectrum(PfsObject):
             self.mask = None
             self.weight = None
             self.cont = None                    # Continuum model
+            self.cont_corr = None               # Continuum correction
             self.line = None                    # Continuum normalized flux
             self.line_err = None                # Error of the continuum normalized flux (sigma, not squared
             self.line_model = None              # Model of the continuum normalized flux
@@ -119,6 +120,7 @@ class Spectrum(PfsObject):
             self.mask = safe_deep_copy(orig.mask)
             self.weight = safe_deep_copy(orig.weight)
             self.cont = safe_deep_copy(orig.cont)
+            self.cont_corr = safe_deep_copy(orig.cont_corr)
             self.line = safe_deep_copy(orig.line)
             self.line_err = safe_deep_copy(orig.line_err)
             self.line_model = safe_deep_copy(orig.line_model)
@@ -331,7 +333,7 @@ class Spectrum(PfsObject):
         else:
             # self.mask is a bit mask
             # mask is True where the bits must be flipped to 0
-            self.mask &= ~mask_bits
+            self.mask = self.mask & ~np.asarray(mask_bits, dtype=self.mask.dtype)
 
     #endregion
         
@@ -427,6 +429,7 @@ class Spectrum(PfsObject):
         self.flux_corr, _ = resampler.resample_function(self.wave, self.wave_edges, self.flux_corr)
         self.flux_ext, _ = resampler.resample_function(self.wave, self.wave_edges, self.flux_ext)
         self.cont, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont)
+        self.cont_corr, _ = resampler.resample_function(self.wave, self.wave_edges, self.cont_corr)
         self.line, self.line_err, _ = resampler.resample_line(self.wave, self.wave_edges, self.line, self.line_err)
         self.line_model, _, _ = resampler.resample_line(self.wave, self.wave_edges, self.line_model)
         
@@ -510,6 +513,7 @@ class Spectrum(PfsObject):
             self.mask = trim_vector(self.mask, mask)
             self.weight = trim_vector(self.weight, mask)
             self.cont = trim_vector(self.cont, mask)
+            self.cont_corr = trim_vector(self.cont_corr, mask)
             self.cont_model = trim_vector(self.cont_model, mask)
        
     def zero_mask(self):

@@ -64,10 +64,22 @@ def orange_line(**kwargs):
 def lightgray_line(**kwargs):
     return color_line('lightgray', **kwargs)
 
+def darkgray_line(**kwargs):
+    return color_line('darkgray', **kwargs)
+
+def mask_line(**kwargs):
+    args = kwargs.copy()
+
+    __update_style(args, 'color', 'green')
+    __update_style(args, ('linewidth', 'lw'), 1.5)
+    __update_style(args, ('alpha', 'a'), 0.75)
+
+    return args
+
 def lightblue_line(**kwargs):
     return color_line('lightblue', **kwargs)
 
-def alpha_line(alpha=0.3, **kwargs):
+def alpha_line(alpha=0.5, **kwargs):
     args = kwargs.copy()
     __update_style(args, 'alpha', alpha)
     return args

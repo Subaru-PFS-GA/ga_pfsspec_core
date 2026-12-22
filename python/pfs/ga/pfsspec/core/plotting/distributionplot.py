@@ -63,7 +63,8 @@ class DistributionPlot(Diagram):
                 raise NotImplementedError()
             
             if normalize:
-                y /= np.nanmax(y)
+                with np.errstate(divide='ignore', invalid='ignore'):
+                    y /= np.nanmax(y)
             
             s = styles.solid_line(**kwargs)
             self._ax.plot(x, y, **s)

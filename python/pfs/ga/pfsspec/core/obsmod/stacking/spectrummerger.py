@@ -34,6 +34,19 @@ class SpectrumMerger():
         # TODO: we currently assume that each arm has only one spectrum
         assert all([len(spectra[arm]) == 1 for arm in spectra])
 
+        is_flux_calibrated = True
+        has_sky = True
+        has_line = True
+        mask_flags = None
+
+        for arm in spectra:
+            assert len(spectra[arm]) == 1
+            s = spectra[arm][0]
+            is_flux_calibrated &= s.is_flux_calibrated
+            has_sky &= s.flux_sky is not None
+            has_line &= (s.line is not None or (self.normalize_cont and s.cont is not None))
+            mask_flags = mask_flags if mask_flags is not None else s.mask_flags
+
         # Sort arms by wavelength
         sorted_arms = sorted(spectra.keys(), key=lambda arm: np.min(spectra[arm][0].wave))
 
@@ -45,6 +58,15 @@ class SpectrumMerger():
 
         # Create a new Spectrum object
         spec = self.spectrum_type()
+
+        # No guarantee of uniform binning across arms
+        spec.binning = None
+        spec.is_wave_regular = False
+        spec.is_wave_lin = False
+        spec.is_wave_log = False
+
+        spec.is_flux_calibrated = is_flux_calibrated
+        spec.mask_flags = mask_flags
 
         # Concatenate spectra from different arms
         # TODO: figure out how to iterate over all vectors in the Spectrum class
@@ -61,6 +83,7 @@ class SpectrumMerger():
         spec.mask = concatenate_vectors(lambda s: s.mask)
         spec.weight = concatenate_vectors(lambda s: s.weight)
         spec.cont = concatenate_vectors(lambda s: s.cont)
+        spec.cont_corr = concatenate_vectors(lambda s: s.cont_corr)
 
         if self.trace is not None:
             self.trace.on_finish_merge(spec)

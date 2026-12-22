@@ -482,7 +482,7 @@ class SpectrumPlot(Diagram):
                            vectors.flux_residual[wave_mask],
                            m,
                            zorder=SpectrumPlot.Z_ORDER_FLUX,
-                           **styles.lightgray_line(**style))
+                           **styles.darkgray_line(**style))
             l = l if l is not None else l2
 
         # Plot line
@@ -490,10 +490,10 @@ class SpectrumPlot(Diagram):
             scale_to_line.append(vectors.line)
 
             # First iteration: plot masked pixels in gray if mask exists
-            # Second iteration: plot unmasked pixels in orange
+            # Second iteration: plot unmasked pixels in color
             for i in range(2):
                 if i == 0 and mask is not None:
-                    ss = styles.lightgray_line(**style)
+                    ss = styles.darkgray_line(**style)
                     zorder = SpectrumPlot.Z_ORDER_MASKED_FLUX
                     mm = None
                 elif i == 0:
@@ -543,7 +543,7 @@ class SpectrumPlot(Diagram):
                            vectors.line_residual[wave_mask],
                            None,
                            zorder=SpectrumPlot.Z_ORDER_FLUX,
-                           **styles.lightgray_line(**style))
+                           **styles.darkgray_line(**style))
             l = l if l is not None else l2
 
         # Plot continuum
@@ -571,7 +571,7 @@ class SpectrumPlot(Diagram):
                           vectors.wave[wave_mask],
                           mm[wave_mask],
                           zorder=SpectrumPlot.Z_ORDER_MASK,
-                          **styles.red_line(**styles.solid_line(**ss)))
+                          **styles.mask_line(**styles.solid_line()))
 
         # Plot where the flux is NaN or infinite
         if options.plot_nan and vectors.flux is not None:

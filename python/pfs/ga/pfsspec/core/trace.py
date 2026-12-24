@@ -1,8 +1,11 @@
 import os
+import gc
 import numpy as np
 
 from pfs.ga.pfsspec.core.util.args import *
 from pfs.ga.pfsspec.core.plotting import DiagramPage
+
+from .figurebuffer import FigureBuffer
 
 class Trace():
     PLOT_LEVEL_NONE = 0
@@ -13,6 +16,10 @@ class Trace():
     LOG_LEVEL_NONE = 0
     LOG_LEVEL_INFO = 1
     LOG_LEVEL_DEBUG = 2
+
+    FIGURE_OUTPUT_FILES = 'files'       # Save each figure into a separate file in figdir
+    FIGURE_OUTPUT_MEMORY = 'memory'     # Keep the rendered figure files in figure_buffer
+    FIGURE_OUTPUT_ZIP = 'zip'           # Same as memory, but written to a zip file at the end
 
     def __init__(self, id=None,
                  figdir='.', logdir='.',
@@ -31,6 +38,8 @@ class Trace():
 
         self.diagram_pages = {}                 
         self.figure_formats = [ '.png' ]
+        self.figure_output = Trace.FIGURE_OUTPUT_FILES      # Where to save the figures
+        self.figure_buffer = FigureBuffer()                 # Rendered figures, unless saved to files
 
         self.id = id if id is not None else ''  # Unique identifier of the object being processed
 
@@ -49,6 +58,19 @@ class Trace():
     def init_from_args(self, script, config, args):
         # TODO: handle more arguments here if necessary
         self.plot_level = get_arg('plot_level', self.plot_level, args)
+        self.figure_output = get_arg('figure_output', self.figure_output, args)
+
+        if self.figure_output not in (Trace.FIGURE_OUTPUT_FILES, Trace.FIGURE_OUTPUT_MEMORY, Trace.FIGURE_OUTPUT_ZIP):
+            raise ValueError(f'Invalid value for figure_output: `{self.figure_output}`.')
+
+    def copy_figure_output(self, other):
+        """
+        Save figures the same way as another trace does, into the same (shared) buffer.
+        """
+
+        self.figure_formats = other.figure_formats
+        self.figure_output = other.figure_output
+        self.figure_buffer = other.figure_buffer
 
     def inc_counter(self, key):
         if key not in self.counters:
@@ -103,14 +125,36 @@ class Trace():
     def save_figures(self):
         for k, fig in self.diagram_pages.items():
             for format in self.figure_formats:
-                fn = os.path.join(self.figdir, k + format)
-                self.make_outdir(fn)
-                fig.save(fn)
+                if self.figure_output == Trace.FIGURE_OUTPUT_FILES:
+                    fn = os.path.join(self.figdir, k + format)
+                    self.make_outdir(fn)
+                    fig.save(fn)
+                else:
+                    fig.save(k + format, opener=self.figure_buffer.open)
+
+    def save_figure_archive(self, filename):
+        """
+        Write the buffered figures into a zip file in the figure directory and empty the
+        buffer. Returns the path to the file or None if there were no figures to save.
+        """
+
+        if len(self.figure_buffer) == 0:
+            return None
+
+        fn = os.path.join(self.figdir, filename)
+        self.make_outdir(fn)
+        self.figure_buffer.save_zip(fn)
+        self.figure_buffer.clear()
+
+        return fn
 
     def close_figures(self):
-        for k, fig in self.diagram_pages.items():
-            del fig
-        self.diagram_pages = {}
+        if len(self.diagram_pages) > 0:
+            self.diagram_pages = {}
+
+            # Matplotlib figures contain circular references so dropping them is not
+            # enough to release the memory, it requires running the garbage collector.
+            gc.collect()
 
     def flush_figures(self):
         self.format_figures()

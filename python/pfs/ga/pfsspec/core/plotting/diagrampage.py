@@ -1,4 +1,5 @@
 import os
+from contextlib import nullcontext
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec
@@ -198,8 +199,26 @@ class DiagramPage():
     def show(self):
         self.__f.show()
 
-    def save(self, file, **kwargs):
+    def save(self, file, opener=None, **kwargs):
+        """
+        Save the pages to a file or stream.
+
+        Parameters
+        ----------
+        file : str or file-like
+            Filename or stream. Multi-page diagrams require a filename.
+        opener : callable
+            When specified, it is called with each filename and must return a context manager
+            that provides the stream to write to, instead of creating the file on the disk.
+        kwargs : dict
+            Passed to the savefig function of matplotlib.
+        """
+
         if isinstance(file, str):
+            if opener is None:
+                # Let matplotlib open the file by its name
+                opener = nullcontext
+
             dir, filename = os.path.split(file)
             filename, ext = os.path.splitext(filename)
 
@@ -208,10 +227,14 @@ class DiagramPage():
                 # https://stackoverflow.com/questions/44671169/python-matplotlib-save-to-pdf-in-multiple-pages
                 # from https://matplotlib.org/examples/pylab_examples/multipage_pdf.html
                 fn = file
-                with PdfPages(fn) as pdf:
+                with opener(fn) as f, PdfPages(f) as pdf:
                     for i in range(self.__npages):
                         pdf.savefig(self.__f[i])
             else:
+                # The format cannot be figured out from the filename when writing to a stream
+                if ext != '':
+                    kwargs.setdefault('format', ext[1:].lower())
+
                 for i in range(self.__npages):
                     if self.__npages == 1:
                         fn = file
@@ -220,8 +243,9 @@ class DiagramPage():
                         if fn == file:
                             fn = os.path.join(dir, f'{filename}_{i:02d}') + ext
                             
-                    self.__f[i].savefig(fn, **kwargs)
+                    with opener(fn) as f:
+                        self.__f[i].savefig(f, **kwargs)
         elif self.__npages != 1:
             raise NotImplementedError('Cannot save multi-page diagrams into a stream. Provide a filename as string.')
         else:
-            self.__f.savefig(file, **kwargs)
+            self.__f[0].savefig(file, **kwargs)

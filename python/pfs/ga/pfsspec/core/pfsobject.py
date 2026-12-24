@@ -9,6 +9,7 @@ import json
 import multiprocessing as mp
 import numbers
 from collections.abc import Iterable
+from contextlib import contextmanager
 
 from .setup_logger import logger
 from .constants import Constants
@@ -20,6 +21,20 @@ class PfsObject():
     Implements basic functions to serialize/deserialize object and save/load
     array data and pandas data frames.
     """
+
+    # Class-level defaults for objects that were created without calling
+    # `PfsObject.__init__` or unpickled from an older version
+    _hdf5_keep_open = False
+    _hdf5_file = None
+    _hdf5_file_name = None
+
+    def __getstate__(self):
+        # Open HDF5 file handles cannot be pickled, the unpickled object
+        # reopens the file on first access if `keep_open` is set.
+        state = self.__dict__.copy()
+        state['_hdf5_file'] = None
+        state['_hdf5_file_name'] = None
+        return state
 
     def __setstate__(self, state):
         self.__dict__ = state
@@ -40,8 +55,15 @@ class PfsObject():
             'filename',
             'fileformat',
             'filedata',
-            'hdf5file'
+            'hdf5file',
+            '_hdf5_keep_open',
+            '_hdf5_file',
+            '_hdf5_file_name',
         ])
+
+        # Read-only HDF5 file handle kept open between reads when `keep_open` is True
+        self._hdf5_file = None
+        self._hdf5_file_name = None
 
         if isinstance(orig, PfsObject):
             self.random_state = orig.random_state
@@ -52,6 +74,9 @@ class PfsObject():
             self.filename = orig.filename
             self.fileformat = orig.fileformat
             self.filedata = orig.filedata
+
+            # Copies open their own file handle when needed
+            self._hdf5_keep_open = orig._hdf5_keep_open
         else:
             self.random_state = None
             self.random_seed = None
@@ -62,8 +87,56 @@ class PfsObject():
             self.fileformat = None
             self.filedata = None
 
+            self._hdf5_keep_open = False
+
     def copy(self):
         return type(self)(orig=self)
+
+    @property
+    def keep_open(self):
+        """
+        When True, HDF5 files are opened read-only once and the handle is kept
+        open for subsequent reads, instead of reopening the file for every
+        read. Writing to the file closes the read handle first. The file must
+        not be modified by other processes while it is kept open.
+        """
+        return self._hdf5_keep_open
+
+    @keep_open.setter
+    def keep_open(self, value):
+        self._hdf5_keep_open = value
+        if not value:
+            self.close_hdf5()
+
+    @contextmanager
+    def open_hdf5_read(self):
+        """
+        Context manager that returns the HDF5 file `self.filename` open for
+        reading. If `keep_open` is True, the file handle is opened on first use
+        and kept open, otherwise the file is opened and closed every time.
+        """
+
+        if self._hdf5_keep_open:
+            if self._hdf5_file is None or self._hdf5_file_name != self.filename or not self._hdf5_file.id.valid:
+                self.close_hdf5()
+                self._hdf5_file = h5py.File(self.filename, 'r')
+                self._hdf5_file_name = self.filename
+            yield self._hdf5_file
+        else:
+            with h5py.File(self.filename, 'r') as f:
+                yield f
+
+    def close_hdf5(self):
+        """
+        Close the HDF5 file handle kept open by `keep_open`, if any.
+        """
+
+        if self._hdf5_file is not None:
+            try:
+                self._hdf5_file.close()
+            finally:
+                self._hdf5_file = None
+                self._hdf5_file_name = None
     
     def init_random_state(self, random_state=None, random_seed=None, worker_id=None):
         """
@@ -278,6 +351,7 @@ class PfsObject():
             raise NotImplementedError()
 
         if self.fileformat == 'h5':
+            self.close_hdf5()
             with h5py.File(self.filename, 'a') as f:
                 if path not in f.keys():
                     chunks = self.get_chunk_shape(name, shape, None)
@@ -327,6 +401,7 @@ class PfsObject():
 
         def open_hdf5():
             if self.file is None:
+                self.close_hdf5()
                 return h5py.File(self.filename, 'a')
             else:
                 return self.file
@@ -557,7 +632,7 @@ class PfsObject():
         elif output_type == np.ndarray:
             # Try to mmap first            
             if mmap:
-                with h5py.File(self.filename, 'r') as f:
+                with self.open_hdf5_read() as f:
                     g, name = self.get_hdf5_group(f, path, create=False)
                     if g is not None and name in g:
                         mi = mmapinfo.from_hdf5(g[name], slice=s)
@@ -572,7 +647,7 @@ class PfsObject():
                         return None
 
             # Try without mmap
-            with h5py.File(self.filename, 'r') as f:
+            with self.open_hdf5_read() as f:
                 g, name = self.get_hdf5_group(f, path, create=False)
                 if g is not None and name in g:
                     # Do some smart indexing magic here because index arrays are not supported by h5py
@@ -650,7 +725,7 @@ class PfsObject():
             return data
         elif output_type == float or output_type == int:
             # Try attributes first, then dataset, otherwise return None
-            with h5py.File(self.filename, 'r') as f:
+            with self.open_hdf5_read() as f:
                 g, name = self.get_hdf5_group(f, path, create=False)
                 if g is not None and name in g.attrs:
                     return g.attrs[name]
@@ -661,7 +736,7 @@ class PfsObject():
                     return default
         elif output_type == bool:
             # Try attributes first, then dataset, otherwise return None
-            with h5py.File(self.filename, 'r') as f:
+            with self.open_hdf5_read() as f:
                 g, name = self.get_hdf5_group(f, path, create=False)
                 if g is not None and name in g.attrs:
                     return g.attrs[name]
@@ -671,7 +746,7 @@ class PfsObject():
                 else:
                     return default
         elif output_type == str:
-            with h5py.File(self.filename, 'r') as f:
+            with self.open_hdf5_read() as f:
                 g, name = self.get_hdf5_group(f, path, create=False)
                 if g is not None and name in g.attrs:
                     return g.attrs[name]
@@ -702,13 +777,14 @@ class PfsObject():
         """
 
         if self.fileformat == 'h5':
-            if not os.path.isfile(self.filename):
+            if (self._hdf5_file is None or self._hdf5_file_name != self.filename) \
+                and not os.path.isfile(self.filename):
                 return False
             else:
                 if path is None:
                     path = self.get_index_path(name)
                     
-                with h5py.File(self.filename, 'r') as f:
+                with self.open_hdf5_read() as f:
                     g, name = self.get_hdf5_group(f, path, create=False)
                     return (g is not None) and (name in g)
         else:
@@ -723,7 +799,7 @@ class PfsObject():
             if not os.path.isfile(self.filename):
                 return
             else:
-                with h5py.File(self.filename, 'r') as f:
+                with self.open_hdf5_read() as f:
                     g, name = self.get_hdf5_group(f, name, create=False)
                     if name not in g:
                         return
@@ -743,7 +819,7 @@ class PfsObject():
         """
 
         if self.fileformat == 'h5':
-            with h5py.File(self.filename, 'r') as f:
+            with self.open_hdf5_read() as f:
                 g, name = self.get_hdf5_group(f, name, create=False)
                 if (g is None) or (name not in g):
                     return None
@@ -761,7 +837,7 @@ class PfsObject():
         """
         
         if self.fileformat == 'h5':
-            with h5py.File(self.filename, 'r') as f:
+            with self.open_hdf5_read() as f:
                 g, name = self.get_hdf5_group(f, name, create=False)
                 if (g is None) or (name not in g):
                     return None

@@ -678,6 +678,12 @@ class ArrayGrid(Grid):
 
         The linear interpolation is performed by looking up and pre-processing the values at the corners
         of the grid cell surrounding the independent parameters.
+
+        The interpolated value is calculated directly as the weighted sum of the corner values,
+        where the weight of each corner is the product of the 1D linear interpolation weights
+        along each dimension. Corners with zero weight, e.g. when a parameter is exactly on a grid
+        value, are not looked up at all, so a missing grid point only prevents interpolation if it
+        would actually contribute to the result.
         """
 
         # TODO: implement multi-valued version
@@ -703,24 +709,35 @@ class ArrayGrid(Grid):
             x.append(kwargs[p])
             xx.append((axis.values[idx1[i]], axis.values[idx2[i]]))
 
-        v = self.get_nearby_value_at(name, idx1, idx2, s=s, pre_process=pre_process, cache_key_prefix=cache_key_prefix, squeeze=True)
+        # Relative position within the cell along each dimension. When the lower and upper
+        # neighbors coincide (single-valued axis or grid edge), all weight goes to the lower one.
+        p = [ (x[d] - xx[d][0]) / (xx[d][1] - xx[d][0]) if xx[d][1] != xx[d][0] else 0.0 for d in range(dim) ]
 
-        # Some of the nearby models are missing, interpolation cannot proceed
-        if v is None:
-            return None
-        
-        logger.trace('Interpolating values to {} using linead Nd.'.format(kwargs))
-        
-        # Perform the 1d interpolations along each dimension
-        for d in range(dim):
-            x0 = xx[d][0]
-            x1 = xx[d][1]
-            
-            if (x1 != x0):
-                p = (x[d] - x0) / (x1 - x0)
-                v = (1 - p) * v[0] + p * v[1]
+        logger.trace('Interpolating values to {} using linear Nd.'.format(kwargs))
+
+        # Accumulate the weighted sum of the corner values. The corner values come from the
+        # value cache, so they must never be modified in place: the first product creates
+        # a new array that is then used as the accumulator.
+        v = None
+        for bits in itertools.product((0, 1), repeat=dim):
+            w = 1.0
+            for d, b in enumerate(bits):
+                w *= p[d] if b else 1.0 - p[d]
+
+            if w == 0.0:
+                continue
+
+            k = tuple(idx2[d] if b else idx1[d] for d, b in enumerate(bits))
+            y = self.get_value_at(name, k, s=s, pre_process=pre_process, cache_key_prefix=cache_key_prefix, squeeze=True)
+
+            # Some of the nearby models are missing, interpolation cannot proceed
+            if y is None:
+                return None
+
+            if v is None:
+                v = np.multiply(y, w, dtype=np.float64)
             else:
-                v = v[0]
+                v += w * y
 
         return v, kwargs
 

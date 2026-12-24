@@ -5,6 +5,15 @@ import types
 
 CacheItem = namedtuple('CacheItem', ['timestamp', 'value'])
 
+# Types that `sanitize_key` returns unchanged. Matched by exact type, not with
+# `isinstance`, so that the check is a single set lookup.
+_PLAIN_KEY_TYPES = frozenset([
+    str, bytes, int, float, bool, type(None),
+    np.int8, np.int16, np.int32, np.int64,
+    np.uint8, np.uint16, np.uint32, np.uint64,
+    np.float32, np.float64, np.bool_,
+])
+
 class ReadOnlyCache():
     """
     Implements a key-value read-only cache.
@@ -47,6 +56,12 @@ class ReadOnlyCache():
 
             self.dict = orig.dict
 
+        # The last key passed to `sanitize_key` and its sanitized form. The usual
+        # lookup pattern calls `is_cached`, then `get` or `push` with the same key
+        # object, so this saves sanitizing it again.
+        self._last_key = None
+        self._last_sanitized_key = None
+
         self.hits = None
         self.misses = None
         self.pushes = None
@@ -73,14 +88,50 @@ class ReadOnlyCache():
         self.pushes_since_flush = 0
 
     def sanitize_key(self, key):
+        """
+        Convert `key` into a hashable form that is used as the dictionary key.
+
+        Lists and numpy arrays become tuples, dicts become tuples of key-value
+        pairs, slices become `(start, stop, step)` and functions their qualified
+        name, recursively. Other objects are returned unchanged.
+
+        The result for the last key object is remembered, so calling `is_cached`
+        and then `get` or `push` with the same key object sanitizes it only once.
+        The key must not be mutated between these calls.
+        """
+
+        if key is self._last_key:
+            return self._last_sanitized_key
+
+        sanitized = self._sanitize_key(key)
+        self._last_key = key
+        self._last_sanitized_key = sanitized
+        return sanitized
+
+    def _sanitize_key(self, key):
+        t = type(key)
+
+        # Fast path: plain scalars and tuples of plain scalars, such as grid
+        # indexes, need no conversion.
+        if t in _PLAIN_KEY_TYPES:
+            return key
+        if t is tuple:
+            for i in key:
+                if type(i) not in _PLAIN_KEY_TYPES:
+                    return tuple(self._sanitize_key(i) for i in key)
+            return key
+
+        return self._sanitize_key_slow(key)
+
+    def _sanitize_key_slow(self, key):
         if isinstance(key, tuple):
-            return tuple(self.sanitize_key(i) for i in key)
+            return tuple(self._sanitize_key(i) for i in key)
         if isinstance(key, list):
-            return tuple(self.sanitize_key(i) for i in key)
+            return tuple(self._sanitize_key(i) for i in key)
         elif isinstance(key, dict):
-            return tuple([ self.sanitize_key((k, v)) for k, v in key.items() ])
+            return tuple([ self._sanitize_key((k, v)) for k, v in key.items() ])
         elif isinstance(key, np.ndarray):
-            return self.sanitize_key(tuple(key))
+            return self._sanitize_key(tuple(key))
         elif isinstance(key, slice):
             return (key.start, key.stop, key.step)
         elif isinstance(key, types.FunctionType):

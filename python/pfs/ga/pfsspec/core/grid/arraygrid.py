@@ -24,6 +24,8 @@ class ArrayGrid(Grid):
     POSTFIX_VALUE = 'value'
     POSTFIX_INDEX = 'index'
 
+    CACHE_NEARBY_VALUES = True          # Whether to cache corners of grid cells
+
     def __init__(self, config=None, orig=None):
         super().__init__(orig=orig)
 
@@ -433,28 +435,38 @@ class ArrayGrid(Grid):
         idx = Grid.rectify_index(idx)
 
         if self.value_cache is not None:
+            if isinstance(s, slice) and s == slice(None):
+                s = None
             cache_key = cache_key_prefix + (name, idx, s, raw, squeeze)
             if self.value_cache.is_cached(cache_key):
                 logger.trace(f'Value at {idx} found in cache.')
                 return self.value_cache.get(cache_key)
 
-        logger.trace(f'Loading grid value at {idx}.')
-        
-        if self.has_value_at(name, idx):
-            idx = Grid.rectify_index(idx, s)
-            if self.values[name] is not None:
-                v = np.array(self.values[name][idx], copy=True)
+        if pre_process is not None:
+            logger.trace(f'Looking up value for {idx} in cache.')
+
+            # Try to get the non-processed value first, if available in cache
+            v = self.get_value_at(name, idx, s=None, raw=raw, squeeze=squeeze)
+            if v is not None:
+                v = np.array(v[..., s] if s is not None else v, copy=True)
+                v = pre_process(v)
             else:
-                self.ensure_lazy_load()
-                v = self.load_item(self.get_value_path(name), np.ndarray, idx)
+                v = None
         else:
-            v = None
+            logger.trace(f'Loading grid value at {idx}.')
+            
+            if self.has_value_at(name, idx):
+                idx = Grid.rectify_index(idx, s)
+                if self.values[name] is not None:
+                    v = np.array(self.values[name][idx], copy=True)
+                else:
+                    self.ensure_lazy_load()
+                    v = self.load_item(self.get_value_path(name), np.ndarray, idx)
+            else:
+                v = None
 
         if squeeze and v is not None:
             v = np.squeeze(v)
-
-        if pre_process is not None and v is not None:
-            v = pre_process(v)
         
         if self.value_cache is not None:
             self.value_cache.push(cache_key, v)
@@ -615,7 +627,7 @@ class ArrayGrid(Grid):
         idx1 = Grid.rectify_index(idx1)
         idx2 = Grid.rectify_index(idx2)
 
-        if self.value_cache is not None:
+        if self.CACHE_NEARBY_VALUES and self.value_cache is not None:
             # TODO: do we want the post process function in the cache key?
             cache_key = cache_key_prefix + (name, idx1, idx2, s, raw, pre_process, squeeze)
             if self.value_cache.is_cached(cache_key):
@@ -633,10 +645,6 @@ class ArrayGrid(Grid):
         ii = np.array(list(itertools.product(*([[0, 1],] * D))))
         kk = np.array(list(itertools.product(*[[idx1[i], idx2[i]] for i in range(len(idx1))])))
         
-        # Retrieve the value arrays for each of the surrounding grid points and
-        # store them in an array of objects to avoid large memory slicing operations
-        # v = np.empty(D * (2,), dtype=object)
-
         # Store the value arrays in one big array, this seems to be slightly faster
         v = None
 
@@ -655,10 +663,9 @@ class ArrayGrid(Grid):
                 shape = D * (2, ) + y.shape
                 v = np.empty(shape)
 
-            # TODO: Does this squeeze solves the problem above?
             v[tuple(ii[i])] = np.squeeze(y)
 
-        if self.value_cache is not None:
+        if self.CACHE_NEARBY_VALUES and self.value_cache is not None:
             self.value_cache.push(cache_key, v)
             logger.trace(f'Nearby values between {idx1} and {idx2} are written to the cache.')
 

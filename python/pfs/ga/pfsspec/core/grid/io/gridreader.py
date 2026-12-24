@@ -34,7 +34,7 @@ class GridReader(Importer):
 
         parser.add_argument('--preload-arrays', action='store_true', help='Preload arrays, do not use to save memory\n')
         parser.add_argument('--chunking', type=str, help='Use chunked storage for arrays, requires HDF5\n')
-        parser.add_argument('--compression', type=str, help='Use compressed storage for arrays, requires HDF5\n')
+        parser.add_argument('--compression', type=str, choices=['none', 'gzip', 'lzf'], help='Use compressed storage for arrays, requires HDF5\n')
 
     def init_from_args(self, script, config, args):
         super().init_from_args(script, config, args)

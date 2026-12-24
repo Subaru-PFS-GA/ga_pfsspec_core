@@ -149,7 +149,7 @@ class ArrayGrid(Grid):
 
             if self.preload_arrays:
                 logger.info('Initializing memory for grid "{}" of size {}...'.format(name, value_shape))
-                self.values[name] = np.full(value_shape, np.nan)
+                self.values[name] = np.full(value_shape, np.nan, dtype=dtype)
                 self.value_indexes[name] = np.full(grid_shape, False, dtype=bool)
                 logger.info('Initialized memory for grid "{}" of size {}.'.format(name, value_shape))
             elif self.mmap_arrays:

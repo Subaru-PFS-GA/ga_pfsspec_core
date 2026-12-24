@@ -356,12 +356,15 @@ class PfsObject():
                 if path not in f.keys():
                     chunks = self.get_chunk_shape(name, shape, None)
                     compression = self.get_compression(name, shape, None)
+                    # Shuffling the bytes is lossless and makes numerical data compress better
+                    shuffle = True if compression is not None else None
                     return f.create_dataset(
                         path,
                         shape=shape,
                         dtype=dtype,
                         chunks=chunks,
-                        compression=compression)
+                        compression=compression,
+                        shuffle=shuffle)
 
     def save_item(self, name, item, s=None, min_string_length=None):
         """

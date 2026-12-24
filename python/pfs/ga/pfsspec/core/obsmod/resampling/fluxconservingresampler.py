@@ -43,10 +43,11 @@ class FluxConservingResampler(Resampler):
             mask_edges[1:] = mask
             
             # (Numerically) integrate the flux density as a function of wave at the upper
-            # edges of the wavelength bins
-            cs = np.empty_like(wave_edges[mask_edges], dtype=flux.dtype)
+            # edges of the wavelength bins. Always sum up in float64, regardless of the type
+            # of flux, because the rounding errors of a float32 running sum are significant.
+            cs = np.empty_like(wave_edges[mask_edges], dtype=np.float64)
             cs[0] = 0.0
-            cs[1:] = np.cumsum(flux[mask] * np.diff(wave_edges)[mask])
+            cs[1:] = np.cumsum(flux[mask] * np.diff(wave_edges)[mask], dtype=np.float64)
             ip = interp1d(wave_edges[mask_edges], cs, bounds_error=False, fill_value=(np.nan, np.nan), assume_sorted=True, kind=self.kind)
                         
             # Interpolate the integral and take the numerical differential

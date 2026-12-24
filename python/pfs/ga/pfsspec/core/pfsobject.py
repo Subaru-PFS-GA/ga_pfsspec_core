@@ -61,7 +61,7 @@ class PfsObject():
             '_hdf5_file_name',
         ])
 
-        # Read-only HDF5 file handle kept open between reads when `keep_open` is True
+        # HDF5 file handle kept open between reads and writes when `keep_open` is True
         self._hdf5_file = None
         self._hdf5_file_name = None
 
@@ -95,10 +95,12 @@ class PfsObject():
     @property
     def keep_open(self):
         """
-        When True, HDF5 files are opened read-only once and the handle is kept
-        open for subsequent reads, instead of reopening the file for every
-        read. Writing to the file closes the read handle first. The file must
-        not be modified by other processes while it is kept open.
+        When True, HDF5 files are opened once and the handle is kept open for
+        subsequent reads and writes, instead of reopening the file every time.
+        The file is opened read-only until the first write, when it is reopened
+        for writing. The file must not be modified by other processes while it is
+        kept open. Do not start other processes while the file is open for writing
+        because they would inherit the handle.
         """
         return self._hdf5_keep_open
 
@@ -117,18 +119,47 @@ class PfsObject():
         """
 
         if self._hdf5_keep_open:
-            if self._hdf5_file is None or self._hdf5_file_name != self.filename or not self._hdf5_file.id.valid:
-                self.close_hdf5()
-                self._hdf5_file = h5py.File(self.filename, 'r')
-                self._hdf5_file_name = self.filename
-            yield self._hdf5_file
+            yield self.get_hdf5_handle()
         else:
             with h5py.File(self.filename, 'r') as f:
                 yield f
 
+    def get_hdf5_handle(self, writable=False):
+        """
+        Return the HDF5 file handle that is kept open when `keep_open` is True. The file
+        is opened on first use and reopened if it is read-only but has to be written.
+        """
+
+        if self._hdf5_file is None or self._hdf5_file_name != self.filename or not self._hdf5_file.id.valid \
+            or writable and self._hdf5_file.mode == 'r':
+
+            self.close_hdf5()
+            self._hdf5_file = h5py.File(self.filename, 'a' if writable else 'r')
+            self._hdf5_file_name = self.filename
+
+            if writable:
+                # By default, HDF5 writes modified metadata to the disk whenever its cache is full,
+                # which leaves a corrupt file behind if the process is killed before the next flush.
+                # Keep the metadata in memory instead until the file is flushed or closed.
+                mdc = self._hdf5_file.id.get_mdc_config()
+                mdc.evictions_enabled = False
+                mdc.incr_mode = mdc.flash_incr_mode = mdc.decr_mode = 0     # required to disable evictions
+                self._hdf5_file.id.set_mdc_config(mdc)
+
+        return self._hdf5_file
+
+    def flush_hdf5(self):
+        """
+        Write everything to the disk that is buffered by the HDF5 library. It has no effect
+        unless `keep_open` is True because otherwise files are closed after every write.
+        """
+
+        if self._hdf5_file is not None and self._hdf5_file.mode != 'r':
+            self._hdf5_file.flush()
+
     def close_hdf5(self):
         """
-        Close the HDF5 file handle kept open by `keep_open`, if any.
+        Close the HDF5 file handle that is kept open, if any.
         """
 
         if self._hdf5_file is not None:
@@ -403,17 +434,17 @@ class PfsObject():
         """
 
         def open_hdf5():
-            if self.file is None:
+            if self.file is not None:
+                return self.file
+            elif self._hdf5_keep_open:
+                return self.get_hdf5_handle(writable=True)
+            else:
                 self.close_hdf5()
                 return h5py.File(self.filename, 'a')
-            else:
-                return self.file
 
         def close_hdf5(f):
-            if self.file is None:
+            if self.file is None and not self._hdf5_keep_open:
                 f.close()
-            else:
-                pass
 
         f = open_hdf5()
         g, name = self.get_hdf5_group(f, path, create=True)
@@ -433,6 +464,7 @@ class PfsObject():
                 
                 # Make sure to close the file first!
                 close_hdf5(f)
+                self.close_hdf5()
 
                 item.to_hdf(self.filename, path, mode='a', format='table', append=False, min_itemsize=min_string_length)
             else:

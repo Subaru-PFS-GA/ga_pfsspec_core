@@ -1,6 +1,17 @@
 import numpy as np
 
 class GridEnumerator():
+    # TODO: Fix the following issues before using `resume=True`
+    #       - `__next__` never stops when the last point of the grid already exists because
+    #         `stop` is only checked when the function is entered.
+    #       - `__len__` modifies the value index of the first array in place with `mask |= m`.
+    #         The modified index is then written to the file.
+    #       - Grid points are skipped when any of the arrays exists instead of all of them, so
+    #         models with a missing array are never completed.
+    #       - `top` counts the existing grid points too, and one more item is returned than
+    #         what `__len__` promises.
+    #       - Consider verifying the indexes against the chunks that exist in the HDF5 file.
+
     def __init__(self, grid=None, s=None, top=None, resume=False):
         self.grid = grid
         self.slice = s

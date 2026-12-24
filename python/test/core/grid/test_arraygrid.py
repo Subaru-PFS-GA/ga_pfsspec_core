@@ -369,3 +369,98 @@ class TestArrayGrid(TestBase):
         value = grid.get_value('U', s=slice(2, 5), a=2, b=20)
         self.assertEqual((3,), value.shape)
 
+    def test_open_for_writing(self):
+        filename = self.get_test_filename(filename='test_open_for_writing', ext='.h5')
+        if os.path.isfile(filename):
+            os.remove(filename)
+
+        grid = self.create_new_grid(preload_arrays=False)
+        grid.save(filename, format='h5')
+        self.init_empty_grid(grid)
+
+        def get_stored_index():
+            with h5py.File(filename, 'r') as f:
+                return f['grid/arrays/U/index'][()]
+
+        u = np.random.rand(3, 10)
+        with grid.open_for_writing():
+            grid.set_value_at('U', (0, 0), u[0])
+            file = grid._hdf5_file
+            grid.set_value_at('U', (0, 1), u[1])
+
+            # The same file handle is used for every write and read
+            self.assertIsNotNone(file)
+            self.assertIs(file, grid._hdf5_file)
+            assert_array_equal(u[1], grid.get_value_at('U', (0, 1)))
+            self.assertTrue(grid.has_value_at('U', (0, 1)))
+
+            # Progress is saved and the file is closed, so it can be opened again
+            grid.flush_values()
+            self.assertIsNone(grid._hdf5_file)
+            self.assertEqual(2, get_stored_index().sum())
+
+            # The file is reopened automatically
+            grid.set_value_at('U', (4, 2), u[2])
+
+        self.assertIsNone(grid._hdf5_file)
+
+        index = get_stored_index()
+        self.assertEqual(3, index.sum())
+        self.assertTrue(index[0, 0] and index[0, 1] and index[4, 2])
+        with h5py.File(filename, 'r') as f:
+            for i, idx in enumerate([(0, 0), (0, 1), (4, 2)]):
+                assert_array_equal(u[i], f['grid/arrays/U/value'][idx])
+            self.assertEqual(0, f['grid/arrays/V/index'][()].sum())
+
+    def test_keep_open(self):
+        filename = self.get_test_filename(filename='test_keep_open', ext='.h5')
+        if os.path.isfile(filename):
+            os.remove(filename)
+
+        grid = self.create_new_grid(preload_arrays=False)
+        grid.save(filename, format='h5')
+        self.init_empty_grid(grid)
+
+        # The file is opened read-only until the first write
+        grid.keep_open = True
+        grid.get_value_at('U', (0, 0))
+        self.assertEqual('r', grid._hdf5_file.mode)
+
+        grid.set_value_at('U', (0, 0), np.ones(10))
+        file = grid._hdf5_file
+        self.assertEqual('r+', file.mode)
+
+        # Reads use the same handle
+        assert_array_equal(np.ones(10), grid.get_value_at('U', (0, 0)))
+        self.assertIs(file, grid._hdf5_file)
+
+        grid.keep_open = False
+        self.assertIsNone(grid._hdf5_file)
+
+    def test_open_for_writing_error(self):
+        # Values written before an error must be saved
+        filename = self.get_test_filename(filename='test_open_for_writing_error', ext='.h5')
+        if os.path.isfile(filename):
+            os.remove(filename)
+
+        grid = self.create_new_grid(preload_arrays=False)
+        grid.save(filename, format='h5')
+        self.init_empty_grid(grid)
+
+        with self.assertRaises(KeyError):
+            with grid.open_for_writing():
+                grid.set_value_at('U', (1, 1), np.ones(10))
+                raise KeyError()
+
+        self.assertIsNone(grid._hdf5_file)
+        with h5py.File(filename, 'r') as f:
+            self.assertTrue(f['grid/arrays/U/index'][1, 1])
+            assert_array_equal(np.ones(10), f['grid/arrays/U/value'][1, 1])
+
+    def test_open_for_writing_preload(self):
+        # Nothing to do when the arrays are in memory
+        grid = self.init_empty_grid(self.create_new_grid())
+        with grid.open_for_writing():
+            grid.set_value_at('U', (1, 1), np.ones(10))
+            grid.flush_values()
+        self.assertEqual(1, grid.value_indexes['U'].sum())

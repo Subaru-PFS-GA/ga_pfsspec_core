@@ -1,4 +1,5 @@
 import os
+import time
 import numpy as np
 from tqdm import tqdm
 import multiprocessing
@@ -9,6 +10,9 @@ from pfs.ga.pfsspec.core.util import SmartParallel2
 from pfs.ga.pfsspec.core.io import Importer
 
 class GridReader(Importer):
+
+    FLUSH_INTERVAL = 60         # Save progress to the disk this often, in seconds
+
     def __init__(self, grid=None, orig=None):
         super().__init__(orig=orig)
 
@@ -53,6 +57,9 @@ class GridReader(Importer):
         raise NotImplementedError()
 
     def read_grid(self, resume=False):
+        # TODO: resuming an import doesn't work correctly, see the comments in `GridEnumerator`.
+        #       Fix it before using `--resume`.
+
         if not resume:
             self.grid.allocate_values()
 
@@ -65,8 +72,14 @@ class GridReader(Importer):
         slice = grid.get_slice()
         g = GridEnumerator(grid, s=slice, top=self.top, resume=resume)
         with SmartParallel2(state=self, verbose=True, parallel=self.parallel, threads=self.threads) as p:
-            for res in p.map(self.process_item, self.process_item_error, g):
-                self.store_item(res)
+            # Only open the file once the worker processes are started, so that they don't inherit it
+            with grid.open_for_writing():
+                last_flush = time.monotonic()
+                for res in p.map(self.process_item, self.process_item_error, g):
+                    self.store_item(res)
+                    if time.monotonic() - last_flush > self.FLUSH_INTERVAL:
+                        grid.flush_values()
+                        last_flush = time.monotonic()
 
         logger.info("Grid loaded.")
 

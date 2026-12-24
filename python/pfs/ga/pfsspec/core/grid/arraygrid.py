@@ -2,6 +2,7 @@ import os
 import numpy as np
 import itertools
 from collections.abc import Iterable
+from contextlib import contextmanager
 from scipy import ndimage
 from scipy.interpolate import LinearNDInterpolator, RegularGridInterpolator, CubicSpline
 from scipy.interpolate import interp1d, interpn
@@ -379,6 +380,13 @@ class ArrayGrid(Grid):
     def set_value_at(self, name, idx, value, valid=None, s=None):
         self.ensure_lazy_load()
         
+        # Write the value first and only mark it valid in the index once it is written
+        vidx = Grid.rectify_index(Grid.rectify_index(idx), s)
+        if self.values[name] is not None:
+            self.values[name][vidx] = value
+        else:
+            self.save_item(self.get_value_path(name), value, vidx)
+
         idx = Grid.rectify_index(idx)
         if self.has_value_index(name):
             if valid is None:
@@ -388,11 +396,55 @@ class ArrayGrid(Grid):
             else:
                 self.save_item(self.get_index_path(name), np.array(valid), s=idx)
 
-        idx = Grid.rectify_index(idx, s)
-        if self.values[name] is not None:
-            self.values[name][idx] = value
-        else:
-            self.save_item(self.get_value_path(name), value, idx)
+    @contextmanager
+    def open_for_writing(self):
+        """
+        Context manager to set many values one by one, efficiently. The data file is kept
+        open for writing and the indexes are updated in memory. Call `flush_values`
+        periodically to save the progress. It is also called at the end of the context.
+
+        It has no effect when the value arrays are in memory.
+        """
+
+        if self.preload_arrays or self.mmap_arrays or self.fileformat != 'h5':
+            yield
+            return
+
+        # Load the indexes to be able to keep track of new values without writing the file
+        loaded = [ name for name in self.values if self.value_indexes[name] is None ]
+        for name in loaded:
+            self.value_indexes[name] = self.load_item(self.get_index_path(name), np.ndarray)
+
+        keep_open = self.keep_open
+        self.keep_open = True
+        try:
+            yield
+        finally:
+            try:
+                self.flush_values()
+            finally:
+                self.keep_open = keep_open
+                for name in loaded:
+                    self.value_indexes[name] = None
+
+    def flush_values(self):
+        """
+        Save the values that have been set so far, inside a `open_for_writing` context.
+
+        The indexes are only written after the values are flushed to the disk. If the process
+        is killed, values set since the last flush are lost but no missing value is ever
+        marked as valid.
+        """
+
+        if self.keep_open and not self.preload_arrays:
+            self.flush_hdf5()
+            for name in self.values:
+                if self.value_indexes[name] is not None and self.has_value_index(name):
+                    self.save_item(self.get_index_path(name), self.value_indexes[name], s=())
+
+            # This also flushes the file and frees the memory used by the HDF5 library. The file
+            # is reopened automatically by the next write.
+            self.close_hdf5()
 
     def get_values(self, s=None, names=None, **kwargs):
         idx = self.get_index(**kwargs)

@@ -2,6 +2,7 @@ import numpy as np
 
 from pfs.ga.pfsspec.core import Spectrum
 from pfs.ga.pfsspec.core import Pipeline
+from pfs.ga.pfsspec.core.obsmod.psf import LogWaveGaussPsf, PcaPsf
 from pfs.ga.pfsspec.core.obsmod.resampling import FluxConservingResampler
 
 from .test_base import TestBase
@@ -132,3 +133,24 @@ class TestPipeline(TestBase):
         p.wave = 0.5 * (p.wave_edges[0] + p.wave_edges[1])
         s = self.get_spectrum()
         p.run_step_resample(s)
+
+    def test_run_step_convolution(self):
+        # The convolution method depends on the binning of the input spectrum
+        for is_wave_log, psf_type in [(True, LogWaveGaussPsf), (False, PcaPsf), (None, PcaPsf)]:
+            s = self.get_spectrum()
+            s.is_wave_log = is_wave_log
+            flux = s.flux.copy()
+
+            p = Pipeline()
+            p.wave = s.wave
+            p.conv_resolution = 1000
+            p.run_step_convolution(s)
+
+            self.assertIsInstance(p.psf, psf_type)
+            self.assertEqual(flux.shape, s.flux.shape)
+            self.assertLess(np.std(s.flux), np.std(flux))
+
+        # No convolution is requested
+        p = Pipeline()
+        p.run_step_convolution(self.get_spectrum())
+        self.assertIsNone(p.psf)

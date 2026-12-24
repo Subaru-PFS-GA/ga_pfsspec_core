@@ -5,7 +5,7 @@ from .sampling import Parameter
 from .physics import Physics
 from .pfsobject import PfsObject
 from .spectrum import Spectrum
-from .obsmod.psf import GaussPsf, PcaPsf
+from .obsmod.psf import GaussPsf, LogWaveGaussPsf, PcaPsf
 from .obsmod.resampling import Binning, Interp1dResampler, FluxConservingResampler
 
 class Pipeline(PfsObject):
@@ -276,7 +276,6 @@ class Pipeline(PfsObject):
 
     def init_psf(self, spec):
 
-        # TODO: differentiate based on log-wave binning
         # TODO: how do we know that the wave vector is constant?
 
         psf = None
@@ -286,6 +285,10 @@ class Pipeline(PfsObject):
         elif self.conv_fwhm is not None:
             sigma = self.conv_fwhm / (2 * np.sqrt(2 * np.log(2)))
             psf = GaussPsf(sigma=sigma)
+        elif self.conv_resolution is not None and spec.is_wave_log:
+            # The kernel is the same for every pixel when the binning is logarithmic,
+            # no need for the PCA
+            self.psf = LogWaveGaussPsf(R=self.conv_resolution)
         elif self.conv_resolution is not None:
             # Create an interpolated gauss kernel to degrade resolution
             # take resolution from the spectrum

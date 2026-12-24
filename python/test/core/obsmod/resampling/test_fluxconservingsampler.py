@@ -43,3 +43,17 @@ class TestFluxConservingResampler(TestBase):
 
     def test_resample_mask(self):
         pass
+
+    def test_resample_flux_float32(self):
+        # The running sum must not lose precision when the flux is float32
+        wave_edges = np.linspace(3000, 9000, 60001)
+        wave = 0.5 * (wave_edges[1:] + wave_edges[:-1])
+        nwave_edges = wave_edges[::5]
+        nwave = 0.5 * (nwave_edges[1:] + nwave_edges[:-1])
+
+        flux = np.random.uniform(1, 2, size=wave.shape)
+
+        res = FluxConservingResampler()
+        a, _, _ = res.resample_flux(wave, wave_edges, flux, target_wave=nwave, target_wave_edges=nwave_edges)
+        b, _, _ = res.resample_flux(wave, wave_edges, flux.astype(np.float32), target_wave=nwave, target_wave_edges=nwave_edges)
+        np.testing.assert_allclose(b, a, rtol=1e-6)

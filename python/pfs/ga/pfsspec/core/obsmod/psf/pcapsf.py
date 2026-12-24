@@ -216,6 +216,12 @@ class PcaPsf(Psf):
 
         pc = self.get_pc(w)
 
+        # TODO: optimization options
+        # * stack eigv into a (ncomp, size) matrix and use
+        #   scipy.signal.correlate(v, eigv, mode=..., axes=-1)-style batched convolution,
+        # * a single matmul against a sliding_window_view(v, size) block:
+        #   windows @ eigv.T — one BLAS call instead of 5 convolutions.
+
         rv = []
         for v in vv:
             m = np.convolve(v, self.mean, mode=mode)
@@ -227,10 +233,11 @@ class PcaPsf(Psf):
         if ee is not None:
             re = []
             for e in ee:
-                m = np.convolve(e**2, self.mean**2, mode=mode)
+                ee2 = e**2
+                m = np.convolve(ee2, self.mean**2, mode=mode)
                 c = np.empty((m.shape[0], self.eigv.shape[0]))
                 for i in range(self.eigv.shape[0]):
-                    c[..., i] = np.convolve(e**2, self.eigv[i]**2, mode='valid')
+                    c[..., i] = np.convolve(ee2, self.eigv[i]**2, mode=mode)
                 re.append(np.sqrt(m + np.sum(pc**2 * c, axis=-1)))
         else:
             re = None

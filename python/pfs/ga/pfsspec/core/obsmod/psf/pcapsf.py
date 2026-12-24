@@ -40,6 +40,10 @@ class PcaPsf(Psf):
             self.eigv = orig.eigv
             self.pc = orig.pc
 
+        # Cache of the PC coefficients interpolated to the last wavelength vector
+        self._pc_cache_wave = None
+        self._pc_cache_value = None
+
         if self.wave is not None and self.pc is not None:
             self.init_ip()
         else:
@@ -68,6 +72,29 @@ class PcaPsf(Psf):
     def init_ip(self):
         # Interpolate PCs
         self.pc_ip = interp1d(self.wave, self.pc.T, bounds_error=False, fill_value=(self.pc[0], self.pc[-1]), assume_sorted=True)
+
+        # The interpolator changed, invalidate the cached coefficients
+        self._pc_cache_wave = None
+        self._pc_cache_value = None
+
+    def get_pc(self, w):
+        """
+        Return the principal component coefficients interpolated to the wavelength
+        vector `w`, with shape (len(w), n_pc).
+
+        The PSF is normally evaluated on the same wavelength vector over and over,
+        so the result for the last vector is cached. The returned array is read-only
+        because it is shared between calls.
+        """
+
+        cw = self._pc_cache_wave
+        if cw is None or cw.shape != w.shape or not np.array_equal(cw, w):
+            pc = self.pc_ip(w).T
+            pc.flags.writeable = False
+            self._pc_cache_wave = np.array(w, copy=True)
+            self._pc_cache_value = pc
+
+        return self._pc_cache_value
 
     @staticmethod
     def from_psf(source_psf, wave, dwave=None, size=None, s=slice(None), normalize=True, truncate=None):
@@ -133,7 +160,7 @@ class PcaPsf(Psf):
         
         w = self.wave[s]
         dw = None if self.dwave is None else self.dwave[s]
-        pc = self.pc_ip(w).T
+        pc = self.get_pc(w)
         k = self.mean + np.matmul(pc, self.eigv)
         
         if normalize:
@@ -187,7 +214,7 @@ class PcaPsf(Psf):
         else:
             raise ValueError(f'Unsupported mode: {mode}')
 
-        pc = self.pc_ip(w).T
+        pc = self.get_pc(w)
 
         rv = []
         for v in vv:

@@ -6,6 +6,8 @@ from pfs.ga.pfsspec.core.obsmod.resampling import FluxConservingResampler
 from ...test_base import TestBase
 
 class TestFluxConservingResampler(TestBase):
+    BAD = 1
+    REFLINE = 16
 
     def test_resample(self):
         spec = Spectrum()
@@ -41,8 +43,47 @@ class TestFluxConservingResampler(TestBase):
     def test_resample_error(self):
         pass
 
+    def get_masked_data(self):
+        # The pixel between 3 and 4 is bad, the one between 5 and 6 has a flag that is not excluded
+        wave_edges = np.arange(0.0, 11.0)
+        wave = 0.5 * (wave_edges[1:] + wave_edges[:-1])
+        flux = np.full(10, 2.0)
+        flux[3] = 1e6
+        mask = np.zeros(10, dtype=np.uint32)
+        mask[3] = self.BAD
+        mask[5] = self.REFLINE
+
+        nwave_edges = np.array([ 1.0, 2.5, 3.5, 4.5, 5.25, 7.0, 9.0 ])
+        nwave = 0.5 * (nwave_edges[1:] + nwave_edges[:-1])
+        return wave, wave_edges, flux, mask, nwave, nwave_edges
+
     def test_resample_mask(self):
-        pass
+        # Bitwise or of all overlapping pixels, including all bits
+        wave, wave_edges, _, mask, nwave, nwave_edges = self.get_masked_data()
+
+        nmask = FluxConservingResampler().resample_mask(wave, wave_edges, mask, target_wave=nwave, target_wave_edges=nwave_edges)
+        np.testing.assert_array_equal(nmask, [ 0, self.BAD, self.BAD, self.REFLINE, self.REFLINE, 0 ])
+
+    def test_resample_flux_mask(self):
+        wave, wave_edges, flux, mask, nwave, nwave_edges = self.get_masked_data()
+        nan_flux = np.where(mask == self.BAD, np.nan, flux)
+        good = mask != self.BAD
+        res = FluxConservingResampler()
+
+        for f, m, mask_bits, expected in [
+            (flux, mask, self.BAD, [ True, False, False, True, True, True ]),
+            (flux, mask, None, [ True, False, False, False, False, True ]),             # any bit
+            (flux, good, None, [ True, False, False, True, True, True ]),               # True means good
+            (nan_flux, None, None, [ True, False, False, True, True, True ]),           # invalid values
+            (nan_flux, mask, 0, [ True, False, False, True, True, True ]),
+        ]:
+            value, _, valid = res.resample_flux(wave, wave_edges, f, mask=m, mask_bits=mask_bits,
+                                                target_wave=nwave, target_wave_edges=nwave_edges)
+            np.testing.assert_array_equal(valid, expected)
+
+            # No flux is lost next to the bad pixel
+            np.testing.assert_allclose(value, np.where(valid, 2.0, np.nan))
+
 
     def test_resample_flux_float32(self):
         # The running sum must not lose precision when the flux is float32

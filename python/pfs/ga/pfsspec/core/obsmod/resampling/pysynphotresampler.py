@@ -32,8 +32,12 @@ class PysynphotResampler(Resampler):
 
         self.filt = None
 
-    def resample_flux(self, wave, wave_edges, value, error=None, mask=None, target_wave=None, target_wave_edges=None):
+    def resample_flux(self, wave, wave_edges, value, error=None, mask=None, mask_bits=None,
+                      target_wave=None, target_wave_edges=None):
         # NOTE: SLOW!
+
+        if mask is not None:
+            raise NotImplementedError('Masks are not supported by this resampler.')
 
         if 'pysynphot' not in globals():
             try:

@@ -22,8 +22,12 @@ class SpecutilsResampler(Resampler):
         else:
             self.resampler = orig.resampler
 
-    def resample_flux(self, wave, wave_edges, value, error=None, mask=None, target_wave=None, target_wave_edges=None):
+    def resample_flux(self, wave, wave_edges, value, error=None, mask=None, mask_bits=None,
+                      target_wave=None, target_wave_edges=None):
         # NOTE: SLOW!
+
+        if mask is not None:
+            raise NotImplementedError('Masks are not supported by this resampler.')
 
         # TODO: specutils version on the dev system is outdated,
         #       install at least 1.7 and try to get it calculate the error

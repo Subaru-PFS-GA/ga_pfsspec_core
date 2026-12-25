@@ -234,16 +234,26 @@ class PcaPsf(Psf):
             rv.append(m + np.sum(pc * c, axis=-1))
 
         if ee is not None:
+            # The errors of the input pixels are uncorrelated so the variance has to be convolved
+            # with the square of the kernel. The kernel is the sum of the mean and the components,
+            # hence its square contains the products of all pairs.
+            basis = np.vstack([mean, eigv])
+            coeffs = np.hstack([np.ones((pc.shape[0], 1)), pc])
+
             re = []
             for e in ee:
                 ee2 = e**2
-                m = np.convolve(ee2, mean**2, mode=mode)
-                c = np.empty((m.shape[0], eigv.shape[0]))
-                for i in range(eigv.shape[0]):
-                    c[..., i] = np.convolve(ee2, eigv[i]**2, mode=mode)
-                re.append(np.sqrt(m + np.sum(pc**2 * c, axis=-1)))
+                var = np.zeros(pc.shape[0])
+                for i in range(basis.shape[0]):
+                    for j in range(i, basis.shape[0]):
+                        f = 1 if i == j else 2
+                        var += f * coeffs[:, i] * coeffs[:, j] * np.convolve(ee2, basis[i] * basis[j], mode=mode)
+                re.append(np.sqrt(var))
         else:
             re = None
+
+        # TODO: the code above returns the correct errors for each pixel but
+        #       convolution makes the errors correlated, which is not accounted for here.
 
         if isinstance(values, np.ndarray):
             rv = rv[0]

@@ -34,6 +34,72 @@ class TestGaussPsf(TestBase):
         k = psf.eval_kernel_at(np.array([9500]), dwave=np.linspace(-5, 5, 11))
         self.assertTrue(np.all(~np.isnan(k)))
 
+    def test_sigma_ip(self):
+        wave = np.linspace(3000, 9000, 6001)
+        sigma = np.linspace(3, 5, 6001)
+
+        # No interpolator without data
+        self.assertIsNone(GaussPsf().sigma_ip)
+        self.assertIsNone(GaussPsf(sigma=sigma).sigma_ip)
+
+        # Created on first use and kept
+        psf = GaussPsf(wave=wave, sigma=sigma)
+        self.assertIsNone(psf._sigma_ip)
+        ip = psf.sigma_ip
+        self.assertIs(ip, psf.sigma_ip)
+        np.testing.assert_allclose(psf.sigma_ip(wave), sigma)
+
+        # Reset when sigma or wave is assigned
+        psf.sigma = 2 * sigma
+        np.testing.assert_allclose(psf.sigma_ip(wave), 2 * sigma)
+
+        psf.wave = wave + 1000
+        np.testing.assert_allclose(psf.sigma_ip(wave + 1000), 2 * sigma)
+
+    def test_copy(self):
+        wave = np.linspace(3000, 9000, 6001)
+        sigma = np.linspace(3, 5, 6001)
+
+        psf = GaussPsf(wave=wave, sigma=sigma)
+
+        # Modifying the copy leaves the original alone
+        copy = GaussPsf(orig=psf)
+        copy.sigma = 2 * copy.sigma
+        np.testing.assert_allclose(psf.sigma_ip(wave), sigma)
+        np.testing.assert_allclose(copy.sigma_ip(wave), 2 * sigma)
+
+        # Override sigma
+        copy = GaussPsf(sigma=3 * sigma, orig=psf)
+        np.testing.assert_allclose(copy.sigma_ip(wave), 3 * sigma)
+
+    def test_apply_template_resolution(self):
+        R = 5000
+        wave = np.linspace(3000, 9000, 6001)
+        sigma = np.linspace(3, 5, 6001)
+        dwave = np.linspace(-20, 20, 401)
+        lam = np.array([4000.0, 6000.0, 8000.0])
+
+        expected = np.sqrt(sigma**2 - (wave / R / (2 * np.sqrt(2 * np.log(2))))**2)
+
+        # The interpolator already exists when the correction is applied
+        psf = GaussPsf(wave=wave, sigma=sigma)
+        k1 = psf.eval_kernel_at(lam, dwave)
+        psf.apply_template_resolution(R)
+        k2 = psf.eval_kernel_at(lam, dwave)
+
+        np.testing.assert_allclose(psf.sigma_ip(wave), expected)
+
+        # The kernel becomes narrower, hence its peak is higher
+        self.assertTrue(np.all(k2[:, 200] > k1[:, 200]))
+
+        # The cached kernel is recalculated as well
+        psf = GaussPsf(wave=wave, sigma=sigma, reuse_kernel=True)
+        k1 = psf.eval_kernel(wave, size=11)[2]
+        self.assertIs(k1, psf.eval_kernel(wave, size=11)[2])
+        psf.apply_template_resolution(R)
+        k2 = psf.eval_kernel(wave, size=11)[2]
+        self.assertFalse(np.allclose(k1, k2, rtol=1e-6, atol=0))
+
     def test_eval_kernel(self):
         wave = np.linspace(3000, 9000, 6001)
         dwave = np.stack(wave.size * [ np.arange(-5, 6) ], axis=0)

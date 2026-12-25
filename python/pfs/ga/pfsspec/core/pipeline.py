@@ -309,7 +309,6 @@ class Pipeline(PfsObject):
                 input_sigma = input_dlam / (2 * np.sqrt(2 * np.log(2)))
                 # Calculate kernel sigma
                 psf.sigma = np.sqrt(psf.sigma**2 - input_sigma**2)
-                psf.init_ip()
 
         # Precompute PCA for faster convolution
         if psf is not None:

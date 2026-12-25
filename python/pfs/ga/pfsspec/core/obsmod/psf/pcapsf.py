@@ -222,22 +222,25 @@ class PcaPsf(Psf):
         # * a single matmul against a sliding_window_view(v, size) block:
         #   windows @ eigv.T — one BLAS call instead of 5 convolutions.
 
+        # np.convolve flips the kernel, reverse it here to cancel that
+        mean, eigv = self.mean[::-1], self.eigv[:, ::-1]
+
         rv = []
         for v in vv:
-            m = np.convolve(v, self.mean, mode=mode)
-            c = np.empty((m.shape[0], self.eigv.shape[0]))
-            for i in range(self.eigv.shape[0]):
-                c[..., i] = np.convolve(v, self.eigv[i], mode=mode)
+            m = np.convolve(v, mean, mode=mode)
+            c = np.empty((m.shape[0], eigv.shape[0]))
+            for i in range(eigv.shape[0]):
+                c[..., i] = np.convolve(v, eigv[i], mode=mode)
             rv.append(m + np.sum(pc * c, axis=-1))
 
         if ee is not None:
             re = []
             for e in ee:
                 ee2 = e**2
-                m = np.convolve(ee2, self.mean**2, mode=mode)
-                c = np.empty((m.shape[0], self.eigv.shape[0]))
-                for i in range(self.eigv.shape[0]):
-                    c[..., i] = np.convolve(ee2, self.eigv[i]**2, mode=mode)
+                m = np.convolve(ee2, mean**2, mode=mode)
+                c = np.empty((m.shape[0], eigv.shape[0]))
+                for i in range(eigv.shape[0]):
+                    c[..., i] = np.convolve(ee2, eigv[i]**2, mode=mode)
                 re.append(np.sqrt(m + np.sum(pc**2 * c, axis=-1)))
         else:
             re = None

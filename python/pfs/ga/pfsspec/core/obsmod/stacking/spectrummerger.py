@@ -25,6 +25,9 @@ class SpectrumMerger():
         """
         Merge spectra from multiple arms into a single spectrum.
 
+        The arms are concatenated, hence they must not overlap in wavelength. The merged spectrum
+        has no `wave_edges` because the pixels are not adjacent where there is a gap between two arms.
+
         Parameters
         ----------
         spectra : dict
@@ -50,6 +53,16 @@ class SpectrumMerger():
         # Sort arms by wavelength
         sorted_arms = sorted(spectra.keys(), key=lambda arm: np.min(spectra[arm][0].wave))
 
+        # Overlapping arms cannot be simply concatenated
+        # TODO: implement merging of overlapping arms
+        for arm1, arm2 in zip(sorted_arms[:-1], sorted_arms[1:]):
+            wmax = np.max(spectra[arm1][0].wave)
+            wmin = np.min(spectra[arm2][0].wave)
+            if wmin <= wmax:
+                raise NotImplementedError(
+                    f'Merging overlapping arms is not supported: arm `{arm1}` ends at {wmax:.2f} A '
+                    f'but arm `{arm2}` starts at {wmin:.2f} A.')
+
         def concatenate_vectors(vfunc):
             if all(vfunc(spectra[arm][0]) is not None for arm in sorted_arms):
                 return np.concatenate([vfunc(spectra[arm][0]) for arm in sorted_arms])
@@ -71,7 +84,7 @@ class SpectrumMerger():
         # Concatenate spectra from different arms
         # TODO: figure out how to iterate over all vectors in the Spectrum class
         spec.wave = concatenate_vectors(lambda s: s.wave)
-        spec.wave_edges = concatenate_vectors(lambda s: s.wave_edges)
+        spec.wave_edges = None
         spec.flux = concatenate_vectors(lambda s: s.flux)
         spec.flux_err = concatenate_vectors(lambda s: s.flux_err)
         spec.flux_sky = concatenate_vectors(lambda s: s.flux_sky)

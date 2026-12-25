@@ -187,9 +187,11 @@ class Script():
         elif isinstance(data, tuple):
             return tuple([Script.substitute_env_vars(d, vars) for d in data])
         elif isinstance(data, str):
-            for k in vars:
-                if vars[k] != '':
-                    data = data.replace(vars[k], '${' + k + '}')
+            # Don't substitute numbers, such as flags set to 1, because they match parts of other
+            # numbers. Start with the longest value because paths can contain each other.
+            names = [ k for k in vars if any(c.isalpha() for c in vars[k]) ]
+            for k in sorted(names, key=lambda k: len(vars[k]), reverse=True):
+                data = data.replace(vars[k], '${' + k + '}')
             return data
         else:
             return data

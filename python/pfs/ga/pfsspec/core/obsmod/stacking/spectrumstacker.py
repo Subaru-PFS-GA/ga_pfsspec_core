@@ -15,6 +15,11 @@ class SpectrumStacker():
     available. If normalize_cont is True, the continuum-normalized fluxes are
     calculated automatically. When apply_flux_corr is True, the flux correction
     is applied to the flux before stacking.
+
+    The common wavelength grid is defined by `binning` and exactly one of `nbins`, `binsize`
+    or `resolution`. It covers the wavelength range `wave` or, if it is not set, the range of
+    the input spectra. When `binsize` or `resolution` is used, the bin edges are at the integer
+    multiples of the bin size, so spectra stacked with the same settings are always aligned.
     """
     # Base class for stacking multiple observations
 
@@ -31,9 +36,11 @@ class SpectrumStacker():
 
             self.spectrum_type = Spectrum
 
+            self.wave = None                # Wavelength limits (min, max), None means range of the input spectra
             self.binning = None             # Binning: lin or log
             self.nbins = None               # Number of new bins
             self.binsize = None             # Spectral bin size (lambda or log lambda) after resampling
+            self.resolution = None          # Pixel sampling, lambda / bin size, for log binning only
 
             self.normalize_cont = False     # Normalize the continuum, if continuum is available
             self.apply_flux_corr = False    # Use flux correction, if available
@@ -51,9 +58,11 @@ class SpectrumStacker():
 
             self.spectrum_type = orig.spectrum_type
 
+            self.wave = orig.wave
             self.binning = orig.binning
             self.nbins = orig.nbins
             self.binsize = orig.binsize
+            self.resolution = orig.resolution
 
             self.normalize_cont = orig.normalize_cont
             self.apply_flux_corr = orig.apply_flux_corr
@@ -70,9 +79,11 @@ class SpectrumStacker():
         if self.trace is not None:
             self.trace.init_from_args(script, config, args)
 
+        self.wave = get_arg('wave', self.wave, args)
         self.binning = get_arg('binning', self.binning, args)
         self.nbins = get_arg('nbins', self.nbins, args)
         self.binsize = get_arg('binsize', self.binsize, args)
+        self.resolution = get_arg('resolution', self.resolution, args)
 
         self.normalize_cont = get_arg('normalize_cont', self.normalize_cont, args)
         self.apply_flux_corr = get_arg('apply_flux_corr', self.apply_flux_corr, args)
@@ -94,7 +105,7 @@ class SpectrumStacker():
             List of Spectrum objects
         target_wave : array
             Target wavelength grid, optional. If not specified, the wavelength grid is determined
-            from the input spectra.
+            from the binning settings and, if `wave` is not set, the range of the input spectra.
         target_wave_edges : array
             Target wavelength bin edges, optional. If not specified, the wavelength bin edges are
             determined from the input spectra.
@@ -349,18 +360,48 @@ class SpectrumStacker():
 
         # If not specified, determine the wavelength bin edges
         if target_wave is None and target_wave_edges is None:
-            wmin, wmax = self.__get_wave_min_max(spectra, redshifts)
-            # If `binsize` is specified, round `wmin` and `wmax` to the closest integer multiple of `binsize`
-            if self.binsize is not None:
-                wmin, wmax = Binning.round_wave_min_max(wmin, wmax, self.binsize, binning=self.binning)
+            nbins, binsize = self.__get_nbins_binsize()
 
-            target_wave, target_wave_edges = Binning.generate_wave_bins(wmin, wmax, nbins=self.nbins, binsize=self.binsize, binning=self.binning)
+            if self.wave is not None:
+                wmin, wmax = self.wave
+                if not wmin < wmax:
+                    raise ValueError(f'Invalid wavelength limits for stacking: {self.wave}.')
+            else:
+                wmin, wmax = self.__get_wave_min_max(spectra, redshifts)
+
+            # If the bin size is specified, extend the range to integer multiples of the bin size
+            # and calculate the number of bins from it because that is not sensitive to rounding errors
+            if binsize is not None:
+                wmin, wmax = Binning.round_wave_min_max(wmin, wmax, binsize, binning=self.binning)
+                if self.binning == 'log':
+                    nbins = int(np.round(np.log(wmax / wmin) / binsize))
+                else:
+                    nbins = int(np.round((wmax - wmin) / binsize))
+
+            target_wave, target_wave_edges = Binning.generate_wave_bins(wmin, wmax, nbins=nbins, binning=self.binning)
         elif target_wave_edges is None:
             # TODO: Do not automatically assume linear binning of the input spectra
             target_wave_edges = Binning.find_wave_edges(target_wave, binning='lin')
             
         return target_wave, target_wave_edges
     
+    def __get_nbins_binsize(self):
+        # Validate the binning settings and return the number of bins and the bin size,
+        # one of which is always None
+
+        if sum(v is not None for v in [ self.nbins, self.binsize, self.resolution ]) != 1:
+            raise ValueError('Exactly one of `nbins`, `binsize` and `resolution` must be specified for stacking, '
+                             f'got nbins={self.nbins}, binsize={self.binsize}, resolution={self.resolution}.')
+
+        if self.resolution is not None:
+            if self.binning != 'log':
+                raise ValueError(f'`resolution` can only be used with `log` binning, not with `{self.binning}`.')
+
+            # Bin size in log lambda
+            return None, 1.0 / self.resolution
+        else:
+            return self.nbins, self.binsize
+
     def __get_redshifts(self, spectra, v_corr=None):
         # Calculate the redshifts from the velocity corrections
         if v_corr is not None:

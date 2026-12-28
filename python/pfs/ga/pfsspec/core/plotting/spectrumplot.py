@@ -58,6 +58,9 @@ class SpectrumPlot(Diagram):
         self._mask_ax = None
         self._corr_ax = None
 
+        # Horizontal line at zero to guide the eye when plotting residuals
+        self._zero_line = None
+
         self._validate()
 
     def _validate(self):
@@ -339,6 +342,19 @@ class SpectrumPlot(Diagram):
 
         return self._corr_ax
 
+    def plot_zero_line(self):
+        """
+        Draw a horizontal line at zero to guide the eye. The line is drawn only once, even if
+        multiple spectra are plotted.
+        """
+
+        if self._zero_line is None:
+            style = styles.thin_line(**styles.solid_line(color='black'))
+            self._zero_line = self._ax.axhline(0.0, zorder=SpectrumPlot.Z_ORDER_MODEL,
+                                               **styles.sanitize_style(**style))
+
+        return self._zero_line
+
     def plot_spectrum(
             self,
             spectrum, /,
@@ -481,6 +497,7 @@ class SpectrumPlot(Diagram):
         # Plot flux residual
         if options.plot_flux_residual and vectors.flux_residual is not None:
             scale_to_residual.append(vectors.flux_residual)
+            self.plot_zero_line()
 
             m = mask[wave_mask] if mask is not None else None
             l2 = safe_plot(vectors.wave[wave_mask],
@@ -543,6 +560,7 @@ class SpectrumPlot(Diagram):
         # Plot line residual
         if options.plot_line_residual and vectors.line_residual is not None:
             scale_to_residual.append(vectors.line_residual)
+            self.plot_zero_line()
 
             l2 = safe_plot(vectors.wave[wave_mask],
                            vectors.line_residual[wave_mask],

@@ -602,6 +602,26 @@ class SpectrumPlotTest(TestBase):
         # Should handle None gracefully
         sp.shade_wave_ranges(None)
 
+    def test_plot_residual_zero_line(self):
+        """Test that a single horizontal line is drawn at zero when plotting residuals."""
+        spectrum = self._create_mock_spectrum()
+        spectrum.flux_model = 0.9 * spectrum.flux
+
+        sp = SpectrumPlot(ax=self.ax, options=SpectrumPlotOptions(plot_flux=True))
+        sp.plot_spectrum(spectrum)
+        self.assertIsNone(sp._zero_line)
+
+        # Plot multiple spectra into the same plot
+        options = SpectrumPlotOptions(plot_flux_residual=True)
+        sp.plot_spectrum(spectrum, options=options)
+        line = sp._zero_line
+        self.assertIsNotNone(line)
+        self.assertTrue(np.all(np.array(line.get_ydata()) == 0.0))
+
+        sp.plot_spectrum(spectrum, options=options)
+        self.assertIs(sp._zero_line, line)
+        self.assertEqual(sum(l is line for l in self.ax.get_lines()), 1)
+
     def test_flux_calibrated_axis_labels(self):
         """Test that flux calibrated plots use nJy units."""
         options = SpectrumPlotOptions(flux_calibrated=True)

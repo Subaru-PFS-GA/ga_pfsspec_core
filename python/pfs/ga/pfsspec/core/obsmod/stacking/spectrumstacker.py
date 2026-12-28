@@ -154,19 +154,21 @@ class SpectrumStacker():
         has_line = True
         line_replaced = False
         mask_flags = None
-        flux_dtype = None
         mask_dtype = None
 
         for i, spec in enumerate(spectra):
-            is_flux_calibrated &= spec.is_flux_calibrated
+            # The flux correction can convert uncalibrated flux to physical units
+            if self.apply_flux_corr and spec.flux_corr is not None and spec.is_flux_corr_calibrated is not None:
+                is_flux_calibrated &= spec.is_flux_corr_calibrated
+            else:
+                is_flux_calibrated &= spec.is_flux_calibrated
+
             has_flux &= spec.flux is not None
             has_sky &= spec.flux_sky is not None
             has_line &= (spec.line is not None or (self.normalize_cont and self.__can_calculate_line(spec)))
             line_replaced |= spec.line is not None and self.__can_calculate_line(spec)
             mask_flags = mask_flags if mask_flags is not None else spec.mask_flags
             mask_dtype = mask_dtype if mask_dtype is not None else spec.mask.dtype
-            if flux_dtype is None:
-                flux_dtype = spec.flux.dtype if spec.flux is not None else spec.line.dtype if spec.line is not None else None
 
         if not has_flux and any(spec.flux is not None for spec in spectra):
             raise ValueError('Cannot stack spectra when the flux is missing from some of them.')
@@ -180,14 +182,15 @@ class SpectrumStacker():
         if has_line and line_replaced:
             logger.warning('The continuum-normalized flux of the input spectra is replaced by the one calculated from the flux and the continuum.')
 
-        stacked_flux = np.zeros(shape, dtype=flux_dtype)
-        stacked_flux_sky = np.zeros(shape, dtype=flux_dtype)
-        stacked_flux_err = np.zeros(shape, dtype=flux_dtype)
-        stacked_line = np.zeros(shape, dtype=flux_dtype)
-        stacked_line_err = np.zeros(shape, dtype=flux_dtype)
+        stacked_flux = np.zeros(shape, dtype=np.float64)
+        stacked_flux_sky = np.zeros(shape, dtype=np.float64)
+        stacked_line = np.zeros(shape, dtype=np.float64)
         stacked_mask = np.zeros(shape, dtype=mask_dtype)
-        stacked_flux_weight = np.zeros(shape, dtype=flux_dtype)
-        stacked_line_weight = np.zeros(shape, dtype=flux_dtype)
+
+        # Sum up in double precision because the weights are the inverse variances which can be above
+        # the limits of single precision when the flux is in physical units.
+        stacked_flux_weight = np.zeros(shape, dtype=np.float64)
+        stacked_line_weight = np.zeros(shape, dtype=np.float64)
 
         # The resampler ignores every pixel that is calculated from an input pixel with any of these bits set.
         # Note, that None would mean any bit for the resampler, instead of no bits.
@@ -259,7 +262,7 @@ class SpectrumStacker():
                 # Calculate the weight vector for each pixel of the current spectrum
                 # TODO: use exposure time or we're happy with weighting by relative error?
                 with np.errstate(divide='ignore', invalid='ignore'):
-                    weight = 1.0 / flux_err ** 2
+                    weight = 1.0 / flux_err.astype(np.float64) ** 2
 
                 # Only use the pixels where the flux could be calculated and the weight is valid and non-zero.
                 used &= flux_mask & np.isfinite(weight) & (weight > 0)
@@ -291,7 +294,7 @@ class SpectrumStacker():
                     )
 
                 with np.errstate(divide='ignore', invalid='ignore'):
-                    weight = 1.0 / line_err ** 2
+                    weight = 1.0 / line_err.astype(np.float64) ** 2
 
                 line_used = line_mask & np.isfinite(weight) & (weight > 0)
                 stacked_line[wave_mask] += np.where(line_used, weight * line, 0.0)

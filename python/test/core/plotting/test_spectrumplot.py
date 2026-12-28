@@ -2,7 +2,7 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 
-from pfs.ga.pfsspec.core.plotting import SpectrumPlot, SpectrumPlotOptions
+from pfs.ga.pfsspec.core.plotting import SpectrumPlot, SpectrumPlotOptions, SpecAxis, FluxAxis
 from pfs.ga.pfsspec.core import Spectrum
 
 from ..test_base import TestBase
@@ -322,6 +322,37 @@ class SpectrumPlotTest(TestBase):
         vectors = sp._get_vectors(spectrum, apply_flux_corr=True)
         
         self.assertIsNotNone(vectors.flux_corr)
+
+    def test_get_vectors_with_calibrated_flux_corr(self):
+        """Test _get_vectors when the flux correction converts uncalibrated flux to physical units."""
+        sp = SpectrumPlot(ax=self.ax, diagram_axes=[SpecAxis('nm'), FluxAxis('nJy')])
+        spectrum = self._create_mock_spectrum(flux_calibrated=False, with_flux_corr=True, with_cont=True)
+        spectrum.flux_corr = 1e17 * spectrum.flux_corr
+        spectrum.flux_model = spectrum.flux / spectrum.flux_corr
+        spectrum.cont = 1.1 * spectrum.flux_model
+        spectrum.is_flux_corr_calibrated = True
+        model = Spectrum._flux_in_unit(spectrum.wave, spectrum.flux_model, 'nJy')
+
+        # Corrected flux is in physical units
+        options = SpectrumPlotOptions(apply_flux_corr=True, match_flux='template')
+        self.assertTrue(SpectrumPlot.is_flux_calibrated(spectrum, options))
+        vectors = sp._get_vectors(spectrum, apply_flux_corr=True, match_flux='template')
+        np.testing.assert_allclose(vectors.flux, model)
+        np.testing.assert_allclose(vectors.flux_model, model)
+        np.testing.assert_allclose(vectors.cont, 1.1 * model)
+
+        # Model matched to the uncalibrated flux
+        options = SpectrumPlotOptions(apply_flux_corr=True, match_flux='spectrum')
+        self.assertFalse(SpectrumPlot.is_flux_calibrated(spectrum, options))
+        vectors = sp._get_vectors(spectrum, apply_flux_corr=True, match_flux='spectrum')
+        np.testing.assert_array_equal(vectors.flux, spectrum.flux)
+        np.testing.assert_allclose(vectors.flux_model, spectrum.flux)
+
+        # No correction, the model is only brought to the level of the flux
+        self.assertFalse(SpectrumPlot.is_flux_calibrated(spectrum, SpectrumPlotOptions()))
+        vectors = sp._get_vectors(spectrum)
+        np.testing.assert_array_equal(vectors.flux, spectrum.flux)
+        np.testing.assert_allclose(vectors.flux_model, spectrum.flux_model * np.median(spectrum.flux_corr))
 
     def test_get_vectors_with_continuum_normalization(self):
         """Test _get_vectors with continuum normalization."""

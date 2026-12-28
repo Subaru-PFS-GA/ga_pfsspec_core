@@ -34,6 +34,38 @@ class TestSpectrumStacker(TestBase):
         stacker.init_from_args(None, None, kwargs)
         return stacker.stack(spectra if spectra is not None else [ self.get_test_spectrum() ])
 
+    def test_is_flux_calibrated(self):
+        def get_spectra(calibrated, corr_calibrated):
+            spectra = [ self.get_test_spectrum(), self.get_test_spectrum() ]
+            for spec in spectra:
+                spec.flux_corr = np.full(spec.wave.shape, 2.0)
+                spec.is_flux_calibrated = calibrated
+                spec.is_flux_corr_calibrated = corr_calibrated
+            return spectra
+
+        # Uncalibrated flux is only converted to physical units when the correction is applied
+        self.assertTrue(self.stack(get_spectra(False, True), binning='lin', binsize=0.5, apply_flux_corr=True).is_flux_calibrated)
+        self.assertFalse(self.stack(get_spectra(False, True), binning='lin', binsize=0.5, apply_flux_corr=False).is_flux_calibrated)
+        self.assertFalse(self.stack(get_spectra(False, None), binning='lin', binsize=0.5, apply_flux_corr=True).is_flux_calibrated)
+        self.assertTrue(self.stack(get_spectra(True, None), binning='lin', binsize=0.5, apply_flux_corr=True).is_flux_calibrated)
+
+        # A single uncalibrated exposure makes the stack uncalibrated
+        spectra = get_spectra(False, True)
+        spectra[1].is_flux_corr_calibrated = False
+        self.assertFalse(self.stack(spectra, binning='lin', binsize=0.5, apply_flux_corr=True).is_flux_calibrated)
+
+    def test_single_precision_physical_units(self):
+        # Inverse variance is above the limits of single precision
+        spectra = [ self.get_test_spectrum(), self.get_test_spectrum() ]
+        for spec in spectra:
+            spec.flux = (1e-19 * spec.flux).astype(np.float32)
+            spec.flux_err = (1e-19 * spec.flux_err).astype(np.float32)
+
+        spec = self.stack(spectra, wave=[ 7050, 8850 ], binning='lin', binsize=0.5)
+        self.assertTrue(np.all(spec.mask == 0))
+        np.testing.assert_allclose(spec.flux, 2e-19, rtol=1e-5)
+        self.assertTrue(np.all(np.isfinite(spec.flux_err) & (spec.flux_err > 0)))
+
     def test_wave_grid_from_spectra(self):
         # Without limits, the grid covers all input spectra
         spectra = [ self.get_test_spectrum(), self.get_test_spectrum(wmin=7000.1, wmax=8980.4) ]

@@ -53,7 +53,7 @@ class SpectrumTrace():
         # By default, assume calibrated flux
         options.flux_calibrated = True
         for s in [spectrum, template]:
-            if s is not None and s.is_flux_calibrated is not None and not s.is_flux_calibrated:
+            if s is not None and not SpectrumPlot.is_flux_calibrated(s, options):
                 options.flux_calibrated = False
         
         p, ax = self.__create_spectrum_plot(f, 0, 0, 0, options=options)
@@ -145,11 +145,7 @@ class SpectrumTrace():
 
         def get_plot(p):
             if p is None:
-                if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-                    options.flux_calibrated = False
-                else:
-                    options.flux_calibrated = True
-
+                options.flux_calibrated = SpectrumPlot.is_flux_calibrated(spectrum, options)
                 p, ax = self.__create_spectrum_plot(f, j, k, l, options=options)
                 
             return p

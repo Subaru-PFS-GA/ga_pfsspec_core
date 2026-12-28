@@ -82,7 +82,8 @@ class Spectrum(PfsObject):
             self.is_wave_log = None
             self.is_wave_vacuum = None
 
-            self.is_flux_calibrated = None
+            self.is_flux_calibrated = None      # Flux is in physical units
+            self.is_flux_corr_calibrated = None # flux / flux_corr and flux_model are in physical units, None means same as flux
 
             self.aux_params = {}
             self.history = History()
@@ -137,6 +138,7 @@ class Spectrum(PfsObject):
             self.is_wave_vacuum = orig.is_wave_vacuum
 
             self.is_flux_calibrated = orig.is_flux_calibrated
+            self.is_flux_corr_calibrated = orig.is_flux_corr_calibrated
 
             self.aux_params = safe_deep_copy(orig.aux_params)
             self.history = safe_deep_copy(orig.history)

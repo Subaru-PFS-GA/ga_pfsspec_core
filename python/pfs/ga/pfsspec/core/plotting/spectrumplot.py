@@ -153,6 +153,19 @@ class SpectrumPlot(Diagram):
 
         return wave_mask
 
+    @staticmethod
+    def is_flux_calibrated(spectrum, options):
+        """
+        Determine if the plotted flux is in physical units. When the flux correction is applied to
+        the flux, it can convert uncalibrated flux to physical units.
+        """
+
+        if options.apply_flux_corr and options.match_flux == 'template' and \
+           spectrum.flux_corr is not None and spectrum.is_flux_corr_calibrated is not None:
+            return spectrum.is_flux_corr_calibrated
+        else:
+            return spectrum.is_flux_calibrated is None or spectrum.is_flux_calibrated
+
     def _get_vectors(
             self,
             spectrum, /,
@@ -166,38 +179,43 @@ class SpectrumPlot(Diagram):
         bit_mask = spectrum.mask_as_int()
         wave, _ = spectrum.wave_in_unit(self.axes[0].unit)
 
-        # By default, assume a calibrated spectrum
-        if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-            flux, flux_err = spectrum.flux, spectrum.flux_err
-        else:
-            flux, flux_err = spectrum.flux_in_unit(self.axes[1].unit)
+        # Flux correction is a wavelength-dependent factor. Either correct the observation to match
+        # the template or the other way around. It can also convert the flux to physical units, in which
+        # case the flux is uncalibrated but the model and the corrected flux are calibrated.
+        flux_calibrated = spectrum.is_flux_calibrated is None or spectrum.is_flux_calibrated
+        model_calibrated = flux_calibrated if spectrum.is_flux_corr_calibrated is None else spectrum.is_flux_corr_calibrated
 
-        if spectrum.cont is not None:
-            if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-                cont = spectrum.cont
-            else:
-                cont = spectrum.cont_in_unit(self.axes[1].unit)
-        else:
-            cont = None
-
-        if spectrum.flux_model is not None:
-            if spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-                flux_model = spectrum.flux_model
-            else:
-                flux_model = spectrum.model_in_unit(self.axes[1].unit)
-        else:
-            flux_model = None
-
+        flux, flux_err = spectrum.flux, spectrum.flux_err
+        flux_model = spectrum.flux_model
+        cont = spectrum.cont
         flux_corr = spectrum.flux_corr
 
-        # Flux correction is a unitless, wavelength-dependent factor
-        # Either correct the template to match the observation or the other way around
-        if apply_flux_corr and spectrum.flux_corr is not None:
-            if match_flux == 'template':
-                flux = flux / spectrum.flux_corr
-                flux_err = flux_err / spectrum.flux_corr if flux_err is not None else None
-            elif flux_model is not None and match_flux == 'spectrum':
-                flux_model = flux_model * spectrum.flux_corr
+        if apply_flux_corr and flux_corr is not None and match_flux == 'template':
+            flux = flux / flux_corr
+            flux_err = flux_err / flux_corr if flux_err is not None else None
+            calibrated = model_calibrated
+        else:
+            calibrated = flux_calibrated
+
+            # Bring the calibrated model to the level of the uncalibrated flux
+            if flux_corr is not None and model_calibrated != flux_calibrated:
+                level = np.nanmedian(flux_corr)
+            else:
+                level = 1.0
+
+            cont = level * cont if cont is not None else None
+            if flux_model is not None:
+                if apply_flux_corr and flux_corr is not None and match_flux == 'spectrum':
+                    flux_model = flux_model * flux_corr
+                else:
+                    flux_model = level * flux_model
+
+        # Uncalibrated flux cannot be converted to physical units
+        if calibrated:
+            flux, flux_err, flux_model, cont = [
+                Spectrum._flux_in_unit(spectrum.wave, v, self.axes[1].unit)
+                for v in [flux, flux_err, flux_model, cont]
+            ]
 
         # Normalize with the continuum, the continuum has a unit
         if normalize_cont and cont is not None:

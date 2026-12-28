@@ -602,6 +602,24 @@ class SpectrumPlotTest(TestBase):
         # Should handle None gracefully
         sp.shade_wave_ranges(None)
 
+    def test_plot_residual_masked_pixels(self):
+        """Test that only the pixels selected by mask_bits are masked in the residual."""
+        spectrum = self._create_mock_spectrum(with_mask=True)
+        spectrum.flux_model = 0.9 * spectrum.flux
+        spectrum.mask = np.zeros(1000, dtype=np.uint32)
+        spectrum.mask[50:100] = 0x1
+        spectrum.mask[100:150] = 0x2
+
+        sp = SpectrumPlot(ax=self.ax, options=SpectrumPlotOptions(plot_flux_residual=True, mask_bits=0x1))
+        sp.plot_spectrum(spectrum)
+
+        # Everything in gray, the zero line and the unmasked pixels
+        lines = [ l for l in self.ax.get_lines() if l is not sp._zero_line ]
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(np.isnan(lines[0].get_ydata()).sum(), 0)
+        self.assertTrue(np.all(np.isnan(lines[1].get_ydata()[50:100])))
+        self.assertEqual(np.isnan(lines[1].get_ydata()).sum(), 50)
+
     def test_plot_residual_zero_line(self):
         """Test that a single horizontal line is drawn at zero when plotting residuals."""
         spectrum = self._create_mock_spectrum()

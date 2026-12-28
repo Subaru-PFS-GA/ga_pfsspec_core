@@ -122,7 +122,7 @@ class SpectrumPlotOptions():
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
-            mask_bits = 0xFFFFFFFF,
+            mask_bits = None,               # Use the default mask bits of the spectrum
         )
 
     @staticmethod
@@ -145,7 +145,7 @@ class SpectrumPlotOptions():
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
-            mask_bits = 0xFFFFFFFF,
+            mask_bits = None,               # Use the default mask bits of the spectrum
         )
 
     @staticmethod
@@ -168,7 +168,7 @@ class SpectrumPlotOptions():
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
-            mask_bits = 0xFFFFFFFF,
+            mask_bits = None,               # Use the default mask bits of the spectrum
         )
 
     @staticmethod
@@ -191,5 +191,5 @@ class SpectrumPlotOptions():
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
-            mask_bits = 0xFFFFFFFF,
+            mask_bits = None,               # Use the default mask bits of the spectrum
         )

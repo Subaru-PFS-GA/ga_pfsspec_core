@@ -403,9 +403,22 @@ class SpectrumPlot(Diagram):
             else: 
                 return None
             
-        def get_mask():
-            mask = vectors.mask_as_bool(bits=options.mask_bits)
-            return mask
+        def plot_residual(residual):
+            # Plot everything in gray first, then the unmasked pixels in color, the same
+            # way as the flux is plotted
+            l = safe_plot(vectors.wave[wave_mask],
+                          residual[wave_mask],
+                          None,
+                          zorder=SpectrumPlot.Z_ORDER_MASKED_FLUX,
+                          **styles.alpha_line(**styles.lightgray_line(**style)))
+            
+            l2 = safe_plot(vectors.wave[wave_mask],
+                           residual[wave_mask],
+                           mask[wave_mask],
+                           zorder=SpectrumPlot.Z_ORDER_FLUX,
+                           **styles.alpha_line(**style))
+            
+            return l2 if l2 is not None else l
 
         style = styles.extra_thin_line(**styles.solid_line(**kwargs))
 
@@ -413,7 +426,8 @@ class SpectrumPlot(Diagram):
             spectrum,
             apply_flux_corr = options.apply_flux_corr,
             match_flux = options.match_flux,
-            normalize_cont = options.normalize_cont)
+            normalize_cont = options.normalize_cont,
+            mask_bits = options.mask_bits)
         wave_mask = self._get_wave_mask(spectrum, options.wlim)
         
         # Apply wavelength mask to the spectrum mask
@@ -499,12 +513,7 @@ class SpectrumPlot(Diagram):
             scale_to_residual.append(vectors.flux_residual)
             self.plot_zero_line()
 
-            m = mask[wave_mask] if mask is not None else None
-            l2 = safe_plot(vectors.wave[wave_mask],
-                           vectors.flux_residual[wave_mask],
-                           m,
-                           zorder=SpectrumPlot.Z_ORDER_FLUX,
-                           **styles.darkgray_line(**style))
+            l2 = plot_residual(vectors.flux_residual)
             l = l if l is not None else l2
 
         # Plot line
@@ -562,11 +571,7 @@ class SpectrumPlot(Diagram):
             scale_to_residual.append(vectors.line_residual)
             self.plot_zero_line()
 
-            l2 = safe_plot(vectors.wave[wave_mask],
-                           vectors.line_residual[wave_mask],
-                           None,
-                           zorder=SpectrumPlot.Z_ORDER_FLUX,
-                           **styles.darkgray_line(**style))
+            l2 = plot_residual(vectors.line_residual)
             l = l if l is not None else l2
 
         # Plot continuum

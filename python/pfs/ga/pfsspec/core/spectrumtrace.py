@@ -11,8 +11,8 @@ class SpectrumTrace():
     """
 
     def __init__(self):
-        self.wave_axis_unit = 'AA'
-        self.flux_axis_unit = 'flam'
+        self.wave_axis_unit = 'nm'
+        self.flux_axis_unit = 'nJy'         # Only for calibrated flux, otherwise ADU
 
     def add_args(self, config, parser):
         pass
@@ -50,15 +50,11 @@ class SpectrumTrace():
                                   title=title,
                                   page_options=page_options)
 
-        if spectrum is not None and spectrum.is_flux_calibrated is not None and not spectrum.is_flux_calibrated:
-            options.flux_calibrated = False
-        else:
-            options.flux_calibrated = True
-
-        if template is not None and template.is_flux_calibrated is not None and not template.is_flux_calibrated:
-            options.flux_calibrated = False
-        else:
-            options.flux_calibrated = True
+        # By default, assume calibrated flux
+        options.flux_calibrated = True
+        for s in [spectrum, template]:
+            if s is not None and s.is_flux_calibrated is not None and not s.is_flux_calibrated:
+                options.flux_calibrated = False
         
         p, ax = self.__create_spectrum_plot(f, 0, 0, 0, options=options)
 
@@ -226,10 +222,13 @@ class SpectrumTrace():
             options = None,
             title = None):
         
+        # Uncalibrated flux cannot be converted to physical units
+        flux_axis_unit = self.flux_axis_unit if options.flux_calibrated else 'ADU'
+
         p = SpectrumPlot(
             diagram_axes = [
                 SpecAxis(self.wave_axis_unit),
-                FluxAxis(self.flux_axis_unit)
+                FluxAxis(flux_axis_unit)
             ],
             options = options,
             title = title

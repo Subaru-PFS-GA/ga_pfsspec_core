@@ -287,6 +287,11 @@ class SpectrumPlotTest(TestBase):
         self.assertTrue(np.sum(wave_mask) > 0)
         self.assertTrue(np.sum(wave_mask) < len(spectrum.wave))
 
+        # The limits are in Angstroms, regardless of the unit of the axis
+        self.assertEqual(sp.axes[0].unit, 'nm')
+        self.assertTrue(np.all(spectrum.wave[wave_mask] >= wlim[0]))
+        self.assertTrue(np.all(spectrum.wave[wave_mask] <= wlim[1]))
+
     def test_get_vectors_basic(self):
         """Test _get_vectors with basic flux data."""
         sp = SpectrumPlot(ax=self.ax)
@@ -603,8 +608,8 @@ class SpectrumPlotTest(TestBase):
         sp = SpectrumPlot(ax=self.ax, options=options)
         
         # Check axes are set up with correct units
-        self.assertEqual(sp.axes[0].unit, 'AA')
-        self.assertEqual(sp.axes[1].unit, 'flam')
+        self.assertEqual(sp.axes[0].unit, 'nm')
+        self.assertEqual(sp.axes[1].unit, 'nJy')
 
     def test_uncalibrated_axis_labels(self):
         """Test that uncalibrated plots use ADU units."""
@@ -612,7 +617,7 @@ class SpectrumPlotTest(TestBase):
         sp = SpectrumPlot(ax=self.ax, options=options)
         
         # Check axes are set up with correct units
-        self.assertEqual(sp.axes[0].unit, 'AA')
+        self.assertEqual(sp.axes[0].unit, 'nm')
         self.assertEqual(sp.axes[1].unit, 'ADU')
 
     def test_plot_spectrum_with_mask_bits_filter(self):

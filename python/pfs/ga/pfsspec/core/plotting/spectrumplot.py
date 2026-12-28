@@ -48,10 +48,9 @@ class SpectrumPlot(Diagram):
 
         if diagram_axes is None:
             if self.options.flux_calibrated:
-                diagram_axes = [SpecAxis('AA'), FluxAxis('flam')]
+                diagram_axes = [SpecAxis('nm'), FluxAxis('nJy')]
             else:
-                # diagram_axes = [SpecAxis('nm'), FluxAxis('ADU')]
-                diagram_axes = [SpecAxis('AA'), FluxAxis('ADU')]
+                diagram_axes = [SpecAxis('nm'), FluxAxis('ADU')]
         
         super().__init__(ax, title=title, diagram_axes=diagram_axes, orig=orig)
 
@@ -63,6 +62,12 @@ class SpectrumPlot(Diagram):
 
     def _validate(self):
         pass
+
+    def apply(self, *args, **kwargs):
+        super().apply(*args, **kwargs)
+
+        # Factor out the power of 10 from large flux values so that the tick labels fit the margin
+        self._ax.ticklabel_format(axis='y', style='sci', scilimits=(-4, 4), useMathText=True)
 
     def _get_limits(
             self,
@@ -137,9 +142,9 @@ class SpectrumPlot(Diagram):
         return wmin, wmax, fmin, fmax
     
     def _get_wave_mask(self, spectrum, wlim):
+        # The limits are always in Angstroms, regardless of the unit of the axis
         if wlim is not None:
-            wnm, _ = spectrum.wave_in_unit(self.axes[0].unit)
-            wave_mask = (wnm >= wlim[0]) & (wnm <= wlim[1])
+            wave_mask = (spectrum.wave >= wlim[0]) & (spectrum.wave <= wlim[1])
         else:
             wave_mask = np.full_like(spectrum.wave, True, dtype=bool)
 

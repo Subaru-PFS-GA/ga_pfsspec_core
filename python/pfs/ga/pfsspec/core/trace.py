@@ -96,9 +96,10 @@ class Trace():
         if page_options is None:
             page_options = {}
             
-        page_options['page_size'] = page_options.get('page_size', (6.0, 4.0))
+        page_options['page_size'] = page_options.get('page_size', (6.6, 4.0))
         page_options['diagram_size'] = page_options.get('diagram_size', (5.0, 3.0))
-        page_options['margins'] = page_options.get('margins', (0.5, 0.5, 0.5, 0.5))
+        # Leave space for the axis labels on the left and the mask flags on the right
+        page_options['margins'] = page_options.get('margins', (0.7, 0.9, 0.5, 0.5))
         page_options['gutters'] = page_options.get('gutters', (0.25, 0.25))
 
         # Substitute tokens

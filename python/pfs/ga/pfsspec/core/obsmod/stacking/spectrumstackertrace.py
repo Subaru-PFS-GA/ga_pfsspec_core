@@ -93,7 +93,7 @@ class SpectrumStackerTrace(Trace, SpectrumTrace):
                                    nrows=6, ncols=1,
                                    page_options=dict(
                                        page_size=(8.0, 11.0),
-                                       margins=(0.5, 0.5, 1.0, 0.5),
+                                       margins=(0.7, 0.5, 1.0, 0.5),
                                        gutters=(1.0, 1.0),
                                    ))
 

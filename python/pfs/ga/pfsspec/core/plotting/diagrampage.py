@@ -177,10 +177,12 @@ class DiagramPage():
             ax.set_xlim(limits[0])
             ax.set_ylim(limits[1])
 
-        # Remove labels from all but the last axis
-        for ax in axs[:-1]:
-            ax.tick_params(labelbottom=False)
-            ax.set_xlabel('')
+        # Remove labels from all but the last axis on each page
+        last_ax = { ax.figure: ax for ax in axs }
+        for ax in axs:
+            if ax is not last_ax[ax.figure]:
+                ax.tick_params(labelbottom=False)
+                ax.set_xlabel('')
 
     def apply(self):
         pass

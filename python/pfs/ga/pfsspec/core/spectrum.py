@@ -73,6 +73,7 @@ class Spectrum(PfsObject):
 
             self.mask_bits = None               # Default mask bits for masking wrong pixels
             self.mask_flags = None              # Dict with meaning of mask bits
+            self.is_good = None                 # True if the spectrum has any usable pixels, None means not determined yet
 
             self.cont_fit = None                # Continuum model parameters
 
@@ -128,6 +129,7 @@ class Spectrum(PfsObject):
 
             self.mask_bits = orig.mask_bits
             self.mask_flags = orig.mask_flags
+            self.is_good = orig.is_good
 
             self.cont_fit = safe_deep_copy(orig.cont_fit)
 
@@ -217,6 +219,7 @@ class Spectrum(PfsObject):
     
     def merge_mask(self, mask, bits=MASK_DEFAULT):
         self.mask = self.get_mask_merged(self.wave, self.mask, mask, bits2=bits)
+        self.is_good = None
 
     def mask_as_bool(self, bits=None):
         """
@@ -318,6 +321,8 @@ class Spectrum(PfsObject):
             # mask is True where the bit must be flipped to 1
             self.mask = np.where(mask, self.mask, self.mask | mask_bits)
 
+        self.is_good = None
+
     def reset_mask(self, mask_bits=MASK_DEFAULT):
         """
         Reset mask bits in the spectrum mask
@@ -336,6 +341,8 @@ class Spectrum(PfsObject):
             # self.mask is a bit mask
             # mask is True where the bits must be flipped to 0
             self.mask = self.mask & ~np.asarray(mask_bits, dtype=self.mask.dtype)
+
+        self.is_good = None
 
     #endregion
         
@@ -517,6 +524,8 @@ class Spectrum(PfsObject):
             self.cont = trim_vector(self.cont, mask)
             self.cont_corr = trim_vector(self.cont_corr, mask)
             self.cont_model = trim_vector(self.cont_model, mask)
+
+        self.is_good = None
        
     def zero_mask(self):
         self.flux[self.mask != 0] = 0

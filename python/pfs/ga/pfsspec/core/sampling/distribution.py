@@ -57,6 +57,42 @@ class Distribution():
         p = self.pdf(x)
         with np.errstate(divide='ignore'):
             return np.where(p > 0, np.log(p), -np.inf)
+
+    def mask_d_log_pdf(self, x, d, min, max):
+        # The derivatives of the logarithm are not defined where the pdf is zero.
+        # The limits are the same as in `mask_pdf` but either of them can be None.
+        mask = np.full(np.shape(x), True)
+        if min is not None:
+            mask &= (min <= x)
+        if max is not None:
+            mask &= (x < max)
+        return np.where(mask, d, np.nan)
+
+    def d_log_pdf(self, x):
+        """
+        First derivative of the logarithm of the pdf, nan where the pdf is zero.
+        """
+        raise NotImplementedError()
+
+    def dd_log_pdf(self, x):
+        """
+        Second derivative of the logarithm of the pdf, nan where the pdf is zero.
+        """
+        raise NotImplementedError()
+
+    def d_pdf(self, x, **kwargs):
+        """
+        First derivative of the pdf.
+        """
+        p = self.pdf(x, **kwargs)
+        return np.where(p > 0, p * self.d_log_pdf(x, **kwargs), 0.0)
+
+    def dd_pdf(self, x, **kwargs):
+        """
+        Second derivative of the pdf.
+        """
+        p = self.pdf(x, **kwargs)
+        return np.where(p > 0, p * (self.dd_log_pdf(x, **kwargs) + self.d_log_pdf(x, **kwargs) ** 2), 0.0)
     
     def generate_initial_value(self, step_size_factor=0.1):
         if self.has_min_max():

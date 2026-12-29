@@ -23,4 +23,12 @@ class UniformDistribution(Distribution):
         min, max = self.get_min_max(min, max)
         p = np.broadcast_to(1.0 / (max - min), np.shape(x))
         return self.mask_pdf(x, p, min, max)
+
+    def d_log_pdf(self, x, min=None, max=None):
+        min, max = self.get_min_max(min, max)
+        return self.mask_d_log_pdf(x, 0.0, min, max)
+
+    def dd_log_pdf(self, x, min=None, max=None):
+        min, max = self.get_min_max(min, max)
+        return self.mask_d_log_pdf(x, 0.0, min, max)
     

@@ -1,3 +1,4 @@
+import numpy as np
 from scipy.stats import lognorm
 
 from .scipydistribution import ScipyDistribution
@@ -41,8 +42,8 @@ class LogNormalDistribution(ScipyDistribution):
         elif max is None:
             raise NotImplementedError()
         else:
-            a, b = lognorm.cdf(shape, [min, max], **kw)
-            return lognorm.ppf(shape, random_state.uniform(a, b, size=size), **kw)
+            a, b = lognorm.cdf([min, max], shape, **kw)
+            return lognorm.ppf(random_state.uniform(a, b, size=size), shape, **kw)
     
     def pdf_impl(self, x, shape=None, loc=None, scale=None, min=None, max=None):
         kw = {}
@@ -62,6 +63,23 @@ class LogNormalDistribution(ScipyDistribution):
         elif max is None:
             raise NotImplementedError()
         else:
-            a, b = lognorm.cdf(shape, [min, max], **kw)
+            a, b = lognorm.cdf([min, max], shape, **kw)
             p = lognorm.pdf(x, shape, **kw) / (b - a)
             return self.mask_pdf(x, p, min, max)
+
+    def _get_log_args(self, x, shape, loc, scale):
+        # Distance from the lower end of the distribution, nan where the pdf is zero, and
+        # the logarithm of its ratio to the scale
+        shape = shape if shape is not None else self.shape
+        y = x - (loc if loc is not None else 0.0)
+        y = np.where(y > 0, y, np.nan)
+        t = np.log(y / (scale if scale is not None else 1.0))
+        return y, t, shape
+
+    def d_log_pdf_impl(self, x, shape=None, loc=None, scale=None, min=None, max=None):
+        y, t, shape = self._get_log_args(x, shape, loc, scale)
+        return self.mask_d_log_pdf(x, -(1.0 + t / shape ** 2) / y, min, max)
+
+    def dd_log_pdf_impl(self, x, shape=None, loc=None, scale=None, min=None, max=None):
+        y, t, shape = self._get_log_args(x, shape, loc, scale)
+        return self.mask_d_log_pdf(x, (1.0 + (t - 1.0) / shape ** 2) / y ** 2, min, max)

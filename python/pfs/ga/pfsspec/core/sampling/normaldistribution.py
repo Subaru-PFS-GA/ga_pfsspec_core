@@ -36,3 +36,9 @@ class NormalDistribution(ScipyDistribution):
             a, b = norm.cdf([min, max], loc=loc, scale=scale)
             p = norm.pdf(x, loc=loc, scale=scale) / (b - a)
             return self.mask_pdf(x, p, min, max)
+
+    def d_log_pdf_impl(self, x, loc=None, scale=None, min=None, max=None):
+        return self.mask_d_log_pdf(x, -(x - loc) / scale ** 2, min, max)
+
+    def dd_log_pdf_impl(self, x, loc=None, scale=None, min=None, max=None):
+        return self.mask_d_log_pdf(x, -1.0 / scale ** 2, min, max)

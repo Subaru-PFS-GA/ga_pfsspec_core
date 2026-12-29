@@ -31,3 +31,23 @@ class ScipyDistribution(Distribution):
         scale = scale if scale is not None else self.scale
 
         return self.pdf_impl(x, loc=loc, scale=scale, min=min, max=max, **kwargs)
+
+    def d_log_pdf(self, x, loc=None, scale=None, min=None, max=None, **kwargs):
+        min, max = self.get_min_max(min, max)
+        loc = loc if loc is not None else self.loc
+        scale = scale if scale is not None else self.scale
+
+        return self.d_log_pdf_impl(x, loc=loc, scale=scale, min=min, max=max, **kwargs)
+
+    def d_log_pdf_impl(self, x, loc, scale, min, max, **kwargs):
+        raise NotImplementedError()
+
+    def dd_log_pdf(self, x, loc=None, scale=None, min=None, max=None, **kwargs):
+        min, max = self.get_min_max(min, max)
+        loc = loc if loc is not None else self.loc
+        scale = scale if scale is not None else self.scale
+
+        return self.dd_log_pdf_impl(x, loc=loc, scale=scale, min=min, max=max, **kwargs)
+
+    def dd_log_pdf_impl(self, x, loc, scale, min, max, **kwargs):
+        raise NotImplementedError()

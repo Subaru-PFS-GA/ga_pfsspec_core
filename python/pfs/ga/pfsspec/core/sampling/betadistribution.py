@@ -1,3 +1,4 @@
+import numpy as np
 from scipy.stats import beta
 
 from .scipydistribution import ScipyDistribution
@@ -44,10 +45,8 @@ class BetaDistribution(ScipyDistribution):
         elif max is None:
             raise NotImplementedError()
         else:
-            # TODO: maybe modify it to rescale results between min and max?
-
-            a, b = beta.cdf(a, b, min, **kw), beta.cdf(a, b, max, **kw)
-            return beta.ppf(a, b, random_state.uniform(a, b, size=size), **kw)
+            p_min, p_max = beta.cdf([min, max], a, b, **kw)
+            return beta.ppf(random_state.uniform(p_min, p_max, size=size), a, b, **kw)
     
     def pdf_impl(self, x, a=None, b=None, loc=None, scale=None, min=None, max=None):
         kw = {}
@@ -62,14 +61,29 @@ class BetaDistribution(ScipyDistribution):
         b = b if b is not None else self.b
 
         if min is None and max is None:
-            return beta.pdf(x, a, b)
+            return beta.pdf(x, a, b, **kw)
         elif min is None:
             raise NotImplementedError()
         elif max is None:
             raise NotImplementedError()
         else:
-            # TODO: maybe modify it to rescale results between min and max?
-
-            a, b = beta.cdf(a, b, min, **kw), beta.cdf(a, b, max, **kw)
-            p = beta.pdf(x, a, b, **kw) / (b - a)
+            p_min, p_max = beta.cdf([min, max], a, b, **kw)
+            p = beta.pdf(x, a, b, **kw) / (p_max - p_min)
             return self.mask_pdf(x, p, min, max)
+
+    def _get_unit_args(self, x, a, b, loc, scale):
+        # Position within the unit interval, nan where the pdf is zero
+        a = a if a is not None else self.a
+        b = b if b is not None else self.b
+        scale = scale if scale is not None else 1.0
+        u = (x - (loc if loc is not None else 0.0)) / scale
+        u = np.where((0 < u) & (u < 1), u, np.nan)
+        return u, a, b, scale
+
+    def d_log_pdf_impl(self, x, a=None, b=None, loc=None, scale=None, min=None, max=None):
+        u, a, b, scale = self._get_unit_args(x, a, b, loc, scale)
+        return self.mask_d_log_pdf(x, ((a - 1.0) / u - (b - 1.0) / (1.0 - u)) / scale, min, max)
+
+    def dd_log_pdf_impl(self, x, a=None, b=None, loc=None, scale=None, min=None, max=None):
+        u, a, b, scale = self._get_unit_args(x, a, b, loc, scale)
+        return self.mask_d_log_pdf(x, -((a - 1.0) / u ** 2 + (b - 1.0) / (1.0 - u) ** 2) / scale ** 2, min, max)

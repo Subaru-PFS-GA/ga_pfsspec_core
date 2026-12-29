@@ -117,7 +117,7 @@ class Binning():
         if wave_edges is None:
             return None
         elif wave_edges.ndim == 1:
-            return np.stack([wave_edges[:-1], [wave_edges[1:]]], axis=0)
+            return np.stack([wave_edges[:-1], wave_edges[1:]], axis=0)
         elif wave_edges.ndim == 2:
             return wave_edges
         else:

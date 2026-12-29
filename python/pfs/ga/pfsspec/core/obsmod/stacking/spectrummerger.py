@@ -38,16 +38,17 @@ class SpectrumMerger():
         assert all([len(spectra[arm]) == 1 for arm in spectra])
 
         is_flux_calibrated = True
-        has_sky = True
-        has_line = True
+        is_flux_corr_calibrated = True
         mask_flags = None
 
         for arm in spectra:
             assert len(spectra[arm]) == 1
             s = spectra[arm][0]
             is_flux_calibrated &= s.is_flux_calibrated
-            has_sky &= s.flux_sky is not None
-            has_line &= (s.line is not None or (self.normalize_cont and s.cont is not None))
+            # If not set, the corrected flux is calibrated the same way as the flux
+            is_flux_corr_calibrated &= (s.is_flux_corr_calibrated
+                                        if s.is_flux_corr_calibrated is not None
+                                        else s.is_flux_calibrated)
             mask_flags = mask_flags if mask_flags is not None else s.mask_flags
 
         # Sort arms by wavelength
@@ -79,24 +80,15 @@ class SpectrumMerger():
         spec.is_wave_log = False
 
         spec.is_flux_calibrated = is_flux_calibrated
+        spec.is_flux_corr_calibrated = is_flux_corr_calibrated
         spec.mask_flags = mask_flags
 
         # Concatenate spectra from different arms
-        # TODO: figure out how to iterate over all vectors in the Spectrum class
         spec.wave = concatenate_vectors(lambda s: s.wave)
         spec.wave_edges = None
-        spec.flux = concatenate_vectors(lambda s: s.flux)
-        spec.flux_err = concatenate_vectors(lambda s: s.flux_err)
-        spec.flux_sky = concatenate_vectors(lambda s: s.flux_sky)
-        spec.flux_model = concatenate_vectors(lambda s: s.flux_model)
-        spec.line = concatenate_vectors(lambda s: s.line)
-        spec.line_err = concatenate_vectors(lambda s: s.line_err)
-        spec.line_model = concatenate_vectors(lambda s: s.line_model)
-        spec.corr = concatenate_vectors(lambda s: s.flux_corr)
-        spec.mask = concatenate_vectors(lambda s: s.mask)
-        spec.weight = concatenate_vectors(lambda s: s.weight)
-        spec.cont = concatenate_vectors(lambda s: s.cont)
-        spec.cont_corr = concatenate_vectors(lambda s: s.cont_corr)
+    
+        for name in spec.get_vector_names():
+            setattr(spec, name, concatenate_vectors(lambda s: getattr(s, name)))
 
         if self.trace is not None:
             self.trace.on_finish_merge(spec)

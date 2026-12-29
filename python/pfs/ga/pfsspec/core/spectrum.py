@@ -15,6 +15,12 @@ from .constants import Constants
 
 class Spectrum(PfsObject):
 
+    # Internal mask bits
+    
+    # TODO: verify if these match the actual mask bits used in the PFS spectra
+    #       if not, update them accordingly, possibly in the loader although
+    #       we have mask_flags too which we could rely on
+
     MASK_DEFAULT = 0x1                      # Default lowest bit mask
     MASK_NOWAVE = 0x10000                   # Wavelength of pixel is not calibrated
     MASK_NOSKY = 0x20000                    # No sky model available
@@ -22,9 +28,19 @@ class Spectrum(PfsObject):
     MASK_EXTRAPOLATED = 0x40000             # Values are extrapolated
     MASK_ANY = 0xEFFFFFFF                   # All bits (signed int)
 
-    OBSERVED_VECTORS = [ 'flux', 'flux_err', 'flux_sky' ]
-    MODEL_VECTORS = [ 'flux_model', 'cont' ]
-    LINE_VECTORS = [ 'line', 'line_err', 'line_model' ]
+    # Data vectors
+
+    WAVE_VECTORS = [ 'wave', 'wave_edges' ]                         # wavelength vectors
+    PIXEL_VECTORS = [ 'mask', 'weight' ]                            # per-pixel vectors
+
+    OBSERVED_VECTORS = [ ('flux', 'flux_err'), 'flux_sky' ]         # scaled with brightness
+    MODEL_VECTORS = [ 'flux_model', 'cont' ]                        # scaled with brightness
+    FLUX_VECTORS = OBSERVED_VECTORS + MODEL_VECTORS
+    
+    LINE_VECTORS = [ ('line', 'line_err'), 'line_model' ]           # continuum normalized, never scaled
+    FUNCTION_VECTORS = [ 'flux_corr', 'flux_ext', 'cont_corr' ]     # smooth function vectors, never scaled
+
+    ALL_VECTORS = FLUX_VECTORS + LINE_VECTORS + FUNCTION_VECTORS + PIXEL_VECTORS
 
     def __init__(self, orig=None):
         super().__init__(orig=orig)
@@ -91,6 +107,7 @@ class Spectrum(PfsObject):
         else:
             self.index = orig.index
             self.id = orig.id
+            self.name = orig.name
 
             # TODO: move these from the base class to a mixin
             self.redshift = orig.redshift
@@ -108,6 +125,7 @@ class Spectrum(PfsObject):
             self.mag = orig.mag
             ###
 
+            self.spectrograph = safe_deep_copy(orig.spectrograph)
             self.fiberid = safe_deep_copy(orig.fiberid)
             
             self.wave = safe_deep_copy(orig.wave)
@@ -286,6 +304,15 @@ class Spectrum(PfsObject):
     @staticmethod
     def get_mask_merged(wave, mask1, mask2, bits1=MASK_DEFAULT, bits2=MASK_DEFAULT):
 
+        # When the mask is boolean, True means the pixel is good. Two mask should
+        # be combined using logical AND.
+
+        # When the mask is integer, bits correspond to flags and masks should be
+        # combined with bitwise OR.
+
+        # The returned mask is always bool when both masks are boolean, otherwise
+        # it is an integer mask.
+
         if mask1 is None and mask2 is None:
             return None
         elif mask1 is not None and mask2 is None:
@@ -294,7 +321,7 @@ class Spectrum(PfsObject):
             return Spectrum.get_mask_as_int(wave, mask2, bits=bits2)
         else:
             if mask1.dtype == bool and mask2.dtype == bool:
-                return mask1 | mask2
+                return mask1 & mask2
             else:
                 mask1 = Spectrum.get_mask_as_int(wave, mask1, bits=bits1)
                 mask2 = Spectrum.get_mask_as_int(wave, mask2, bits=bits2)
@@ -345,6 +372,33 @@ class Spectrum(PfsObject):
         self.is_good = None
 
     #endregion
+
+    @staticmethod
+    def get_vector_names(vectors=ALL_VECTORS):
+        # Flat list of names, with the pairs unpacked
+        return [
+            name
+            for key in vectors
+            for name in (
+                key if isinstance(key, tuple) else (key,)
+            )
+        ]
+
+    def apply_to_vectors(self, func, vectors=ALL_VECTORS):
+        for key in vectors:
+            if isinstance(key, tuple):
+                # The vector comes with an error
+                value, value_err = getattr(self, key[0]), getattr(self, key[1])
+                if value is not None:
+                    value, value_err = func(value, value_err)
+                    setattr(self, key[0], value)
+                    setattr(self, key[1], value_err)
+            else:
+                # The vector comes as a single array
+                value = getattr(self, key)
+                if value is not None:
+                    value, _ = func(value, None)
+                    setattr(self, key, value)
         
     def apply_redshift(self, z):
         """
@@ -396,6 +450,7 @@ class Spectrum(PfsObject):
         self.wave = self.wave / (1 + self.redshift)
         if self.wave_edges is not None:
             self.wave_edges = self.wave_edges / (1 + self.redshift)
+
         self.redshift = 0.0
 
     #region Air/Vacuum conversion
@@ -404,8 +459,7 @@ class Spectrum(PfsObject):
         if self.is_wave_vacuum is not None and not self.is_wave_vacuum:
             logger.warning("Wavelengths are already in air, not converting.")
 
-        if self.wave is not None:
-            self.wave = Physics.vac_to_air(self.wave)
+        self.wave = Physics.vac_to_air(self.wave)
         if self.wave_edges is not None:
             self.wave_edges = Physics.vac_to_air(self.wave_edges)
 
@@ -417,8 +471,7 @@ class Spectrum(PfsObject):
         if self.is_wave_vacuum is not None and self.is_wave_vacuum:
             logger.warning("Wavelengths are already in vacuum, not converting.")
 
-        if self.wave is not None:
-            self.wave = Physics.air_to_vac(self.wave)
+        self.wave = Physics.air_to_vac(self.wave)
         if self.wave_edges is not None:
             self.wave_edges = Physics.air_to_vac(self.wave_edges)
 
@@ -432,20 +485,27 @@ class Spectrum(PfsObject):
     def apply_resampler_impl(self, resampler):
         # TODO: use MASK_NOWAVE but also look for nan values in wave inside resampler
 
-        self.flux, self.flux_err, mask = resampler.resample_flux(self.wave, self.wave_edges, self.flux, self.flux_err)
-        self.flux_sky, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_sky)
-        self.flux_model, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.flux_model)
-        self.flux_corr, _ = resampler.resample_function(self.wave, self.wave_edges, self.flux_corr)
-        self.flux_ext, _ = resampler.resample_function(self.wave, self.wave_edges, self.flux_ext)
-        self.cont, _, _ = resampler.resample_flux(self.wave, self.wave_edges, self.cont)
-        self.cont_corr, _ = resampler.resample_function(self.wave, self.wave_edges, self.cont_corr)
-        self.line, self.line_err, _ = resampler.resample_line(self.wave, self.wave_edges, self.line, self.line_err)
-        self.line_model, _, _ = resampler.resample_line(self.wave, self.wave_edges, self.line_model)
-        
-        self.mask = resampler.resample_mask(self.wave, self.wave_edges, self.mask)
-        self.weight = resampler.resample_weight(self.wave, self.wave_edges, self.weight)
+        wave, wave_edges = self.wave, self.wave_edges
+
+        self.flux, self.flux_err, mask = resampler.resample_flux(wave, wave_edges, self.flux, self.flux_err)
 
         # TODO: resample flux covariance matrix if present
+
+        self.apply_to_vectors(
+            lambda v, e: resampler.resample_flux(wave, wave_edges, v, e)[:2],
+            [ 'flux_sky' ] + self.MODEL_VECTORS
+        )
+        self.apply_to_vectors(
+            lambda v, e: resampler.resample_line(wave, wave_edges, v, e)[:2],
+            self.LINE_VECTORS
+        )
+        self.apply_to_vectors(
+            lambda v, _: (resampler.resample_function(wave, wave_edges, v)[0], None),
+            self.FUNCTION_VECTORS
+        )
+        
+        self.mask = resampler.resample_mask(wave, wave_edges, self.mask)
+        self.weight = resampler.resample_weight(wave, wave_edges, self.weight)
 
         return mask
 
@@ -499,57 +559,63 @@ class Spectrum(PfsObject):
 
     def trim_wave(self, wlim):
         """
-        Trim wavelength to be between limits
+        Trim the spectrum to be between wavelength limits.
+
+        If the wavelength edges are available, only those pixels are kept which are entirely
+        within the limits. Otherwise, pixels are kept based on their central wavelength.
+
+        Parameters
+        ----------
+        wlim : tuple
+            Lower and upper wavelength limits, inclusive.
         """
 
-        def trim_vector(data, mask):
-            if data is None:
-                return None
-            else:
-                return data[mask]
-
         if self.wave_edges is not None:
-            mask = (wlim[0] <= self.wave_edges) & (self.wave_edges <= wlim[1])
+            if np.ndim(self.wave_edges) == 2:
+                mask = (wlim[0] <= self.wave_edges[0, :]) & (self.wave_edges[1, :] <= wlim[1])
+                self.wave_edges = self.wave_edges[:, mask]
+            elif np.ndim(self.wave_edges) == 1:
+                mask = (wlim[0] <= self.wave_edges[:-1]) & (self.wave_edges[1:] <= wlim[1])
+                self.wave_edges = self.wave_edges[np.append(mask, False) | np.append(False, mask)]
+            else:
+                raise NotImplementedError("Unsupported wave_edges dimension.")
         else:
             mask = (wlim[0] <= self.wave) & (self.wave <= wlim[1])
 
-            self.wave = trim_vector(self.wave, mask)
-            self.flux = trim_vector(self.flux, mask)
-            self.flux_model = trim_vector(self.flux_model, mask)
-            self.flux_err = trim_vector(self.flux_err, mask)
-            self.flux_sky = trim_vector(self.flux_sky, mask)
-            self.flux_corr = trim_vector(self.flux_corr, mask)
-            self.mask = trim_vector(self.mask, mask)
-            self.weight = trim_vector(self.weight, mask)
-            self.cont = trim_vector(self.cont, mask)
-            self.cont_corr = trim_vector(self.cont_corr, mask)
-            self.cont_model = trim_vector(self.cont_model, mask)
+        self.wave = self.wave[mask]
+        self.apply_to_vectors(
+            lambda v, _: (v[mask], None),
+            self.get_vector_names()
+        )
 
         self.is_good = None
        
     def zero_mask(self):
-        self.flux[self.mask != 0] = 0
-        if self.flux_err is not None:
-            self.flux_err[self.mask != 0] = 0
-        if self.flux_sky is not None:
-            self.flux_sky[self.mask != 0] = 0
+        # Zero out data vectors where the mask is non-zero (or False).
 
-    def multiply(self, a, observed_only=False, model_only=False, silent=True):
-        
-        if not model_only and self.flux is not None:        
-            self.flux = a * self.flux
-        
-        if not model_only and self.flux_err is not None:
-            self.flux_err = a * self.flux_err
-        
-        if not model_only and self.flux_sky is not None:
-            self.flux_sky = a * self.flux_sky
-        
-        if not observed_only and self.flux_model is not None:
-            self.flux_model = a * self.flux_model
+        if self.mask is None:
+            return
 
-        if not observed_only and self.cont is not None:
-            self.cont = a * self.cont
+        good = self.get_mask_as_bool(self.wave, self.mask)
+
+        self.apply_to_vectors(
+            lambda v, _: (np.where(good, v, 0), None),
+            self.get_vector_names(self.OBSERVED_VECTORS)
+        )
+        
+    def multiply(self, a, observed_only=False, model_only=False, silent=True, exclude=()):
+        
+        vectors = []
+        if not model_only:
+            vectors += self.OBSERVED_VECTORS
+        if not observed_only:
+            vectors += self.MODEL_VECTORS
+
+        names = [ name for name in self.get_vector_names(vectors) if name not in exclude ]
+        self.apply_to_vectors(
+            lambda v, _: (a * v, None),
+            names
+        )
 
         # TODO: what if the multiplier is a vector that contains NaNs?
         #       should we update the mask in that case?
@@ -608,8 +674,7 @@ class Spectrum(PfsObject):
         self.mag = mag
 
     def normalize_by_continuum(self, observed_only=False, model_only=False):
-        self.cont_model = self.cont.copy()             # Save for later
-        self.multiply(1.0 / self.cont, observed_only=observed_only, model_only=model_only)
+        self.multiply(1.0 / self.cont, observed_only=observed_only, model_only=model_only, exclude=[ 'cont' ])
 
         self.append_history('Normalized by continuum vector.')
 
@@ -708,68 +773,38 @@ class Spectrum(PfsObject):
         self.convolve_psf(psf, size=s, wlim=wlim)
 
     def convolve_psf(self, psf, size=None, wlim=None):
-        def set_array(a, b):
-            r = a.copy()
-            r[idx][s] = b
-            return r
+
+        vectors = self.FLUX_VECTORS + self.LINE_VECTORS
+        errors = [ key[1] for key in vectors if isinstance(key, tuple) ]
+        names = [ name for name in self.get_vector_names(vectors) if getattr(self, name) is not None ]
+        value_names = [ name for name in names if name not in errors ]
+        error_names = [ name for name in names if name in errors ]
 
         # Determine kernel width and buffer convolution wavelength range
         width = psf.get_width(self.wave)
         idx = self.get_wlim_slice(wlim, buffer=width)
         wave = self.wave[idx]
 
-        flux = [self.flux[idx]]
-        if self.cont is not None:
-            flux.append(self.cont[idx])
-
-        error = []
-        if self.flux_err is not None:
-            error.append(self.flux_err[idx])
-
-        if self.flux_sky is not None:
-            error.append(self.flux_sky[idx])
-
-        if self.flux_model is not None:
-            flux.append(self.flux_model[idx])
-
-        if self.line is not None:
-            flux.append(self.line[idx])
-
-        if self.line_err is not None:
-            error.append(self.line_err[idx])
-
-        if self.line_model is not None:
-            flux.append(self.line_model[idx])
-
         if isinstance(psf, Psf):
-            w, flux, error, shift = psf.convolve(wave, values=flux, errors=error, size=size, normalize=True)
+            _, values, errors, shift = psf.convolve(
+                wave,
+                values=[ getattr(self, name)[idx] for name in value_names ],
+                errors=[ getattr(self, name)[idx] for name in error_names ],
+                size=size, normalize=True)
             s = np.s_[shift:wave.shape[0] - shift]
         else:
             raise NotImplementedError()
 
-        self.flux = set_array(self.flux, flux.pop(0))
-        if self.cont is not None:
-            self.cont = set_array(self.cont, flux.pop(0))
-        
-        if self.flux_err is not None:
-            self.flux_err = set_array(self.flux_err, error.pop(0))
+        def set_array(a, b):
+            r = a.copy()
+            r[idx][s] = b
+            return r
 
-        if self.flux_sky is not None:
-            self.flux_sky = set_array(self.flux_sky, flux.pop(0))
-
-        if self.flux_model is not None:
-            self.flux_model = set_array(self.flux_model, flux.pop(0))
-
-        if self.line is not None:
-            self.line = set_array(self.line, flux.pop(0))
-
-        if self.line_err is not None:
-            self.line_err = set_array(self.line_err, error.pop(0))
-
-        if self.line_model is not None:
-            self.line_model = set_array(self.line_model, flux.pop(0))
+        for name, value in zip(value_names + error_names, values + errors):
+            setattr(self, name, set_array(getattr(self, name), value))
 
         # TODO: try to estimate the resolution or give name to PSF to be able to distinguish
+        
         self.append_history(f'Convolved with PSF of type `{type(psf).__name__}` with width of {2 * shift + 1}.')
            
     # TODO: Move to spectrum tools
@@ -810,10 +845,10 @@ class Spectrum(PfsObject):
         return ndata
 
     def high_pass_filter(self, func=np.median, dlambda=None, vdisp=None):
-        # TODO: error array?
-        self.flux -= Spectrum.running_filter(self.wave, self.flux, func, dlambda=dlambda, vdisp=vdisp)
-        if self.flux_sky is not None:
-            self.flux_sky -= Spectrum.running_filter(self.wave, self.flux_sky, func, vdisp)
+        self.apply_to_vectors(
+            lambda v, _: (v - Spectrum.running_filter(self.wave, v, func, dlambda=dlambda, vdisp=vdisp), None),
+            [ 'flux', 'flux_sky' ]
+        )
 
     # TODO: Move to stellarmod mixin
     def fit_envelope_chebyshev(self, wlim=None, iter=10, order=4, clip_top=3.0, clip_bottom=0.1):
@@ -907,7 +942,7 @@ class Spectrum(PfsObject):
         return self._flux_in_unit(self.wave, self.cont, unit)
     
     def sky_in_unit(self, unit):
-        return self._flux_in_unit(self.wave, self.sky, unit)
+        return self._flux_in_unit(self.wave, self.flux_sky, unit)
 
     def model_in_unit(self, unit):
         return self._flux_in_unit(self.wave, self.flux_model, unit)

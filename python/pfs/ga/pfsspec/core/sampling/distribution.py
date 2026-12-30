@@ -48,7 +48,8 @@ class Distribution():
         raise NotImplementedError()
     
     def mask_pdf(self, x, p, min, max):
-        return np.where((min <= x) & (x < max), p, 0.0)
+        # Both limits are included
+        return np.where((min <= x) & (x <= max), p, 0.0)
     
     def pdf(self, x):
         raise NotImplementedError()
@@ -65,7 +66,7 @@ class Distribution():
         if min is not None:
             mask &= (min <= x)
         if max is not None:
-            mask &= (x < max)
+            mask &= (x <= max)
         return np.where(mask, d, np.nan)
 
     def d_log_pdf(self, x):

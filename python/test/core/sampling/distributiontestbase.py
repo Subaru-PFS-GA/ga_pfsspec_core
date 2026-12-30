@@ -41,3 +41,14 @@ class DistributionTestBase(TestBase):
             npt.assert_array_equal(d.dd_log_pdf(outside), np.nan)
             npt.assert_array_equal(d.d_pdf(outside), 0.0)
             npt.assert_array_equal(d.dd_pdf(outside), 0.0)
+
+    def check_limits(self, d, min, max):
+        """
+        Check that the pdf and the derivatives are defined exactly at both limits.
+        """
+
+        limits = np.array([min, max])
+        inside = limits + np.array([1e-9, -1e-9]) * (max - min)
+        self.assertTrue(np.all(np.isfinite(d.log_pdf(limits))))
+        for f in [ d.pdf, d.log_pdf, d.d_log_pdf, d.dd_log_pdf ]:
+            npt.assert_allclose(f(limits), f(inside), rtol=1e-6)

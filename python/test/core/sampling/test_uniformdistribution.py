@@ -32,3 +32,4 @@ class UniformDistributionTest(DistributionTestBase):
         d = UniformDistribution()
         d.init_from_args([-1, 2])
         self.check_derivatives(d, [-0.5, 1.0, 1.5], outside=[-1.5, 2.5])
+        self.check_limits(d, -1, 2)

@@ -269,7 +269,7 @@ class SpectrumStacker():
                 stacked_flux[wave_mask] += np.where(used, weight * flux, 0.0)
                 stacked_flux_weight[wave_mask] += np.where(used, weight, 0.0)
                 if has_sky:
-                    stacked_flux_sky[wave_mask] = stacked_flux_sky[wave_mask] + np.where(flux_mask, flux_sky, 0.0)
+                    stacked_flux_sky[wave_mask] += np.where(used, weight * flux_sky, 0.0)
 
             # Stack the continuum normalized flux too
             if has_line:

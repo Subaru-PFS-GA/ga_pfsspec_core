@@ -1,5 +1,6 @@
 import os
 import re
+import certifi
 import requests
 from requests.utils import requote_uri
 import subprocess
@@ -57,6 +58,64 @@ class Downloader(Plugin):
             return False
         else:
             return True
+
+    def wget_download_strict(self, url, outfile, create_dir=True, tries=20, timeout=60, max_wait=60):
+        """
+        Download a file with wget and raise an exception if it fails.
+
+        Parameters
+        ----------
+        url : str
+            URL of the file.
+        outfile : str
+            Output file name. The file is downloaded under a temporary name and renamed when
+            it is complete.
+        create_dir : bool
+            Create the output directory if it doesn't exist.
+        tries : int
+            Number of tries when the server is busy or limits the number of requests.
+        timeout : int
+            Network timeout, in seconds.
+        max_wait : int
+            Maximum time to wait between two tries, in seconds. The time is increased by
+            one second after each try.
+
+        Returns
+        -------
+        bool
+            True if the file is downloaded, False if it doesn't exist on the server.
+        """
+
+        outdir, _ = os.path.split(outfile)
+        if create_dir and outdir != '':
+            os.makedirs(outdir, exist_ok=True)
+
+        tempfile = outfile + '.part'
+        
+        # Use the CA certificates of the python environment in addition to those of the system
+        # because the latter can be outdated
+        cmd = [ 'wget', url ]
+        cmd.extend([f'--tries={tries}', f'--timeout={timeout}', f'--waitretry={max_wait}'])
+        cmd.extend(['--retry-connrefused', '--retry-on-http-error=429,500,502,503,504'])
+        cmd.extend([f'--ca-certificate={certifi.where()}'])
+        cmd.extend(['--no-verbose'])
+        cmd.extend(['-O', tempfile])
+
+        # The error messages are parsed so they must not be translated
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                             env={ **os.environ, 'LC_ALL': 'C' })
+
+        if res.returncode == 0:
+            os.replace(tempfile, outfile)
+            return True
+
+        if os.path.isfile(tempfile):
+            os.remove(tempfile)
+
+        if re.search(r'ERROR 404|No such file|No such directory', res.stderr):
+            return False
+        else:
+            raise Exception(f'Cannot download `{url}`, wget failed with exit code {res.returncode}:\n{res.stderr}')
         
     def http_get(self, url, headers=None):
         # Read a file from an URL using requests, pass in auth token

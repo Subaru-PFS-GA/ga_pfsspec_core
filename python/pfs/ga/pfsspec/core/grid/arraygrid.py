@@ -355,11 +355,19 @@ class ArrayGrid(Grid):
     def has_value_at(self, name, idx, mode='any'):
         # Returns true if the specified grid point or points are filled, i.e. the
         # corresponding index values are all set to True
-        if self.has_value_index(name):
+        index = self.value_indexes.get(name)
+
+        # Only access the file if the index is not in memory because this function is called many times
+        if index is None and self.has_value_index(name):
+            # The grid has been created without loading the arrays, the index is only in the file.
+            # Do not keep it in memory because `set_value_at` updates it in the file.
+            index = self.load_item(self.get_index_path(name), np.ndarray)
+
+        if index is not None:
             if mode == 'any':
-                return np.any(self.value_indexes[name][tuple(idx)])
+                return np.any(index[tuple(idx)])
             elif mode == 'all':
-                return np.all(self.value_indexes[name][tuple(idx)])
+                return np.all(index[tuple(idx)])
             else:
                 raise NotImplementedError()
         else:
@@ -792,6 +800,138 @@ class ArrayGrid(Grid):
                 v += w * y
 
         return v, kwargs
+
+    def interpolate_value_cubic(self, name, cubic_params=None, s=None, pre_process=None, cache_key_prefix=(), **kwargs):
+        """
+        Interpolate the value array `name` to the point specified in **kwargs, using cubic interpolation
+        along the axes listed in `cubic_params` and linear interpolation along the rest.
+
+        In one dimension, this is a piecewise cubic function which goes through the grid points and has
+        a continuous first derivative, i.e. there are no kinks at the grid points. The slope at each grid
+        point is the slope of the parabola that goes through the point and its two neighbors, which is a
+        Catmull-Rom spline when the grid is uniform.
+
+        In more dimensions, a correction along each cubic axis is added to the multilinear interpolation:
+
+            f(x) = f_lin(x) - sum_d 1/2 (x_d - a_d) (b_d - x_d) f_lin''_d(x)
+
+        where a_d and b_d are the limits of the grid cell and f_lin''_d is the second derivative along the
+        axis d, interpolated linearly between the corners of the cell. Hence, in addition to the corners,
+        it only requires the grid points that are next to the corners along each cubic axis but not
+        those that are outside the cell along more than one axis. As a consequence, the first derivatives
+        are not exactly continuous in more dimensions, but the jumps at the grid points are much smaller than
+        in case of the linear interpolation because they only come from the higher order cross-terms.
+
+        If a neighbor is missing because the corner is at the edge of the grid or next to a hole, the second
+        derivative is taken from the next grid point in the other direction. If that is not possible
+        either, the interpolation is linear. As in case of `interpolate_value_linearNd`, all corners with
+        non-zero weight are required.
+
+        Parameters
+        ----------
+        name : str
+            Name of the value array
+        cubic_params : list of str
+            Name of the axes to use cubic interpolation along. All axes, if None.
+        s : slice
+            Slice of the value array
+        pre_process : callable
+            Function to be applied to the values before interpolation
+        cache_key_prefix : tuple
+            Prefix of the cache key, must identify the pre-processing function
+        kwargs : dict
+            Parameter values to interpolate to
+
+        Returns
+        -------
+        tuple
+            Interpolated value and the parameters, or None if the interpolation is not possible
+        """
+
+        if cubic_params is not None:
+            for p in cubic_params:
+                if p not in self.axes:
+                    raise ValueError(f'Cannot interpolate along `{p}` because the grid has no such axis.')
+
+        # Find lower and upper neighboring indices around the coordinates
+        idx = self.get_nearby_indexes(squeeze=True, **kwargs)
+        if idx is None:
+            return None
+        else:
+            idx1, idx2 = idx
+
+        logger.trace(f'Interpolating values to {kwargs} using cubic interpolation along {cubic_params}.')
+
+        # Only keep dimensions where interpolation is necessary, i.e. skip
+        # where axis has a single value only
+        dim = len(idx1)
+        values = []     # grid values along each axis
+        t = []          # relative position within the cell
+        c = []          # factor of the second derivatives, zero for the linear axes and at the grid points
+        for i, p, axis in self.enumerate_axes(squeeze=True):
+            x, x1, x2 = kwargs[p], axis.values[idx1[i]], axis.values[idx2[i]]
+            values.append(axis.values)
+            t.append((x - x1) / (x2 - x1) if x2 != x1 else 0.0)
+            c.append(-0.5 * (x - x1) * (x2 - x) if cubic_params is None or p in cubic_params else 0.0)
+
+        # The result is linear in the values so collect the weight of each grid point first
+        weights = {}
+        for bits in itertools.product((0, 1), repeat=dim):
+            w = 1.0
+            for d, b in enumerate(bits):
+                w *= t[d] if b else 1.0 - t[d]
+
+            if w == 0.0:
+                continue
+
+            k = tuple(int(idx2[d] if b else idx1[d]) for d, b in enumerate(bits))
+
+            # Corners are always required
+            if not self.has_value_at(name, k):
+                return None
+
+            weights[k] = weights.get(k, 0.0) + w
+
+            for d in range(dim):
+                if c[d] != 0.0:
+                    for kk, ww in self.__get_second_derivative_weights(name, k, d, values[d]):
+                        weights[kk] = weights.get(kk, 0.0) + c[d] * w * ww
+
+        # Values come from the value cache, so they must never be modified in place
+        v = None
+        for k, w in weights.items():
+            y = self.get_value_at(name, k, s=s, pre_process=pre_process, cache_key_prefix=cache_key_prefix, squeeze=True)
+
+            if y is None:
+                return None
+
+            if v is None:
+                v = np.multiply(y, w, dtype=np.float64)
+            else:
+                v += w * y
+
+        return v, kwargs
+
+    def __get_second_derivative_weights(self, name, idx, d, x):
+        """
+        Return the grid points and their weights to calculate the second derivative along the
+        axis `d` at the grid point `idx` from three consecutive points. `x` is the list of grid values
+        along the axis. If one of the neighbors is missing, use the second derivative at the next grid point
+        on the other side. Return an empty list if the second derivative cannot be calculated.
+        """
+
+        for shift in (0, 1, -1):
+            i = idx[d] + shift
+            if i < 1 or i > len(x) - 2:
+                continue
+
+            kk = [ idx[:d] + (j,) + idx[d + 1:] for j in (i - 1, i, i + 1) ]
+            if all(self.has_value_at(name, k) for k in kk):
+                h1, h2 = x[i] - x[i - 1], x[i + 1] - x[i]
+                ww = [ 2.0 / (h1 * (h1 + h2)), -2.0 / (h1 * h2), 2.0 / (h2 * (h1 + h2)) ]
+                return list(zip(kk, ww))
+
+        return []
 
     def interpolate_value_spline(self, name, free_param, s=None, pre_process=None, cache_key_prefix=(), **kwargs):
         # Interpolate a value vector using cubic splines in 1D, along a single dimension.

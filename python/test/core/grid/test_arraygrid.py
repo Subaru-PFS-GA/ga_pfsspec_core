@@ -294,6 +294,123 @@ class TestArrayGrid(TestBase):
         value = grid.interpolate_value_linearNd('U', a=2.7, b=18)
         self.assertIsNotNone(value)
 
+    def init_function_grid(self, grid, fun):
+        # Set the values of the grid from a function of the two parameters
+        self.init_full_grid(grid)
+        a, b = np.meshgrid(grid.axes['a'].values, grid.axes['b'].values, indexing='ij')
+        grid.values['U'] = fun(a, b)[..., None] * np.arange(1, 11)
+        grid.build_value_indexes(rebuild=True)
+
+        return grid
+
+    def test_interpolate_value_cubic(self):
+        # Quadratic along the axes, including the cross-term, is reproduced exactly,
+        # also at the edges of the grid
+        fun = lambda a, b: 1 + 2 * a - 0.3 * a**2 + 0.1 * b - 0.02 * b**2 + 0.05 * a * b
+        grid = self.create_new_grid()
+        self.init_function_grid(grid, fun)
+
+        for a, b in [(2.7, 18.0), (1.2, 11.0), (4.9, 29.0), (3.0, 18.0), (2.7, 20.0), (3.0, 20.0), (1.0, 10.0), (5.0, 30.0)]:
+            value, params = grid.interpolate_value_cubic('U', a=a, b=b)
+            np.testing.assert_allclose(value, fun(a, b) * np.arange(1, 11))
+            self.assertEqual({'a': a, 'b': b}, params)
+
+        # Outside the grid
+        self.assertIsNone(grid.interpolate_value_cubic('U', a=5.1, b=18.0))
+
+    def test_interpolate_value_cubic_params(self):
+        grid = self.create_new_grid()
+        self.init_full_grid(grid)
+
+        # Without cubic axes it is the linear interpolation
+        linear, _ = grid.interpolate_value_linearNd('U', a=2.7, b=18.0)
+        value, _ = grid.interpolate_value_cubic('U', cubic_params=[], a=2.7, b=18.0)
+        np.testing.assert_allclose(value, linear)
+
+        # Cubic along `a` only: exact in a**2 but linear in b**2
+        fun = lambda a, b: a**2 + b**2
+        self.init_function_grid(grid, fun)
+        value, _ = grid.interpolate_value_cubic('U', cubic_params=['a'], a=2.7, b=18.0)
+        np.testing.assert_allclose(value[0], 2.7**2 + 0.2 * 10**2 + 0.8 * 20**2)
+
+        with self.assertRaises(ValueError):
+            grid.interpolate_value_cubic('U', cubic_params=['c'], a=2.7, b=18.0)
+
+    def test_interpolate_value_cubic_smooth(self):
+        # The value and the first derivative along `a` are continuous at the grid points, also when
+        # the grid is not uniform. The derivative of the linear interpolation is not.
+        grid = self.create_new_grid()
+        grid.set_axes({ 'a': GridAxis('a', np.array([1., 2., 3., 5., 7.]), order=0),
+                        'b': GridAxis('b', np.array([10., 20., 30.]), order=1) })
+
+        def jump(fun, a, eps=1e-5, **kwargs):
+            m, o, p = [ fun('U', a=x, **kwargs)[0] for x in (a - eps, a, a + eps) ]
+            np.testing.assert_allclose(m, p, atol=1e-3)
+            return np.max(np.abs((p - o) - (o - m)) / eps)
+
+        # The derivative is exactly continuous when only `a` is cubic or `b` is at a grid point,
+        # even for random values
+        self.init_full_grid(grid)
+        for a in [2.0, 3.0, 5.0]:
+            self.assertLess(jump(grid.interpolate_value_cubic, a, b=18.0, cubic_params=['a']), 1e-3)
+            self.assertLess(jump(grid.interpolate_value_cubic, a, b=20.0), 1e-3)
+            self.assertGreater(jump(grid.interpolate_value_linearNd, a, b=18.0), 1e-2)
+
+        # When both are cubic, the jump is only much smaller than in the linear case
+        self.init_function_grid(grid, lambda a, b: np.sin(a / 3) * np.sin(b / 15))
+        for a in [2.0, 3.0, 5.0]:
+            self.assertLess(
+                jump(grid.interpolate_value_cubic, a, b=18.0),
+                0.1 * jump(grid.interpolate_value_linearNd, a, b=18.0))
+
+    def test_interpolate_value_cubic_jagged(self):
+        #    1 2 3 4 5
+        # 10 * * * * *
+        # 20 * * * * *
+        # 30 * * o o o
+        fun = lambda a, b: 1 + 2 * a - 0.3 * a**2 + 0.1 * b - 0.02 * b**2
+        grid = self.create_new_grid()
+        self.init_function_grid(grid, fun)
+        grid.values['U'][2:, 2:, :] = np.nan
+        grid.build_value_indexes(rebuild=True)
+
+        # A corner is missing
+        self.assertIsNone(grid.interpolate_value_cubic('U', a=2.5, b=25.0))
+
+        # The corners are available but there are not enough points for the second derivative
+        # at a = 3 along `b`, nor at b = 30 along `a`
+        value, _ = grid.interpolate_value_cubic('U', a=3.0, b=15.0)
+        np.testing.assert_allclose(value[0], 0.5 * (fun(3.0, 10.0) + fun(3.0, 20.0)))
+        value, _ = grid.interpolate_value_cubic('U', a=1.5, b=30.0)
+        np.testing.assert_allclose(value[0], 0.5 * (fun(1.0, 30.0) + fun(2.0, 30.0)))
+
+        # The missing points are not necessary
+        value, _ = grid.interpolate_value_cubic('U', a=3.5, b=20.0)
+        np.testing.assert_allclose(value[0], fun(3.5, 20.0))
+
+    def test_interpolate_value_cubic_1D(self):
+        grid = self.create_new_grid_1D()
+        self.init_full_grid_1D(grid)
+        grid.values['U'] = (grid.axes['a'].values**2)[:, None] * np.arange(1, 11)
+        value, _ = grid.interpolate_value_cubic('U', a=2.7)
+        np.testing.assert_allclose(value, 2.7**2 * np.arange(1, 11))
+
+    def test_interpolate_value_cubic_lazy(self):
+        # Values are read from the file and cached. The cached values must not change.
+        grid = self.create_new_grid()
+        self.init_full_grid(grid)
+        filename = self.get_test_filename(filename='test_interpolate_value_cubic_lazy', ext='.h5')
+        if os.path.isfile(filename):
+            os.remove(filename)
+        grid.save(filename, format='h5')
+        expected, _ = grid.interpolate_value_cubic('U', a=2.7, b=18.0)
+
+        lazy = self.create_new_grid(preload_arrays=False)
+        lazy.load(filename, format='h5')
+        for i in range(2):
+            value, _ = lazy.interpolate_value_cubic('U', a=2.7, b=18.0)
+            np.testing.assert_allclose(value, expected)
+
     def test_interpolate_value_spline(self):
         grid = self.create_new_grid()
         self.init_full_grid(grid)
@@ -425,10 +542,13 @@ class TestArrayGrid(TestBase):
         grid.keep_open = True
         grid.get_value_at('U', (0, 0))
         self.assertEqual('r', grid._hdf5_file.mode)
+        self.assertFalse(grid.has_value_at('U', (0, 0)))
 
         grid.set_value_at('U', (0, 0), np.ones(10))
         file = grid._hdf5_file
         self.assertEqual('r+', file.mode)
+        self.assertTrue(grid.has_value_at('U', (0, 0)))
+        self.assertFalse(grid.has_value_at('U', (0, 1)))
 
         # Reads use the same handle
         assert_array_equal(np.ones(10), grid.get_value_at('U', (0, 0)))

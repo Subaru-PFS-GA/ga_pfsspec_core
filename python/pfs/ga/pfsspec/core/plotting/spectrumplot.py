@@ -47,7 +47,9 @@ class SpectrumPlot(Diagram):
             self.auto_limits_error_max = orig.auto_limits_error_max
 
         if diagram_axes is None:
-            if self.options.flux_calibrated:
+            if SpectrumPlot.is_flux_normalized(None, self.options):
+                diagram_axes = [SpecAxis('nm'), FluxAxis('normalized')]
+            elif self.options.flux_calibrated:
                 diagram_axes = [SpecAxis('nm'), FluxAxis('nJy')]
             else:
                 diagram_axes = [SpecAxis('nm'), FluxAxis('ADU')]
@@ -166,6 +168,22 @@ class SpectrumPlot(Diagram):
         else:
             return spectrum.is_flux_calibrated is None or spectrum.is_flux_calibrated
 
+    @staticmethod
+    def is_flux_normalized(spectrum, options):
+        """
+        Determine if the plotted flux is continuum-normalized, hence it has no unit. This is the case
+        when the flux is divided by the continuum, or only the normalized flux, i.e. `line` and its
+        error, model or residual, is plotted. If `spectrum` is None, assume that it has a continuum.
+        """
+
+        if options.plot_flux or options.plot_flux_err or options.plot_flux_model or \
+           options.plot_flux_residual or options.plot_cont:
+
+            # Without a continuum, the flux is plotted as it is
+            return bool(options.normalize_cont) and (spectrum is None or spectrum.cont is not None)
+        else:
+            return bool(options.plot_line or options.plot_line_err or options.plot_line_model or options.plot_line_residual)
+
     def _get_vectors(
             self,
             spectrum, /,
@@ -210,8 +228,9 @@ class SpectrumPlot(Diagram):
                 else:
                     flux_model = level * flux_model
 
-        # Uncalibrated flux cannot be converted to physical units
-        if calibrated:
+        # Uncalibrated flux cannot be converted to physical units and the unit cancels when the flux is
+        # normalized with the continuum
+        if calibrated and self.axes[1].unit != 'normalized':
             flux, flux_err, flux_model, cont = [
                 Spectrum._flux_in_unit(spectrum.wave, v, self.axes[1].unit)
                 for v in [flux, flux_err, flux_model, cont]

@@ -34,7 +34,7 @@ class SpectrumTrace():
 
     def __init__(self):
         self.wave_axis_unit = 'nm'
-        self.flux_axis_unit = 'nJy'         # Only for calibrated flux, otherwise ADU
+        self.flux_axis_unit = 'nJy'         # Only for calibrated flux, otherwise ADU, or no unit when normalized
 
     def add_args(self, config, parser):
         pass
@@ -158,7 +158,7 @@ class SpectrumTrace():
             if s is not None and not SpectrumPlot.is_flux_calibrated(s, options):
                 options.flux_calibrated = False
         
-        p, ax = self.__create_spectrum_plot(f, 0, 0, 0, options=options)
+        p, ax = self.__create_spectrum_plot(f, 0, 0, 0, spectrum, options=options)
 
         if plot_spectrum and spectrum is not None:
             self.__plot_spectrum_impl(p, arm,  spectrum,
@@ -248,7 +248,7 @@ class SpectrumTrace():
         def get_plot(p):
             if p is None:
                 options.flux_calibrated = SpectrumPlot.is_flux_calibrated(spectrum, options)
-                p, ax = self.__create_spectrum_plot(f, j, k, l, options=options)
+                p, ax = self.__create_spectrum_plot(f, j, k, l, spectrum, options=options)
                 
             return p
         
@@ -322,11 +322,17 @@ class SpectrumTrace():
     def __create_spectrum_plot(
             self,
             f, j, k, l,
+            spectrum,
             options = None,
             title = None):
         
-        # Uncalibrated flux cannot be converted to physical units
-        flux_axis_unit = self.flux_axis_unit if options.flux_calibrated else 'ADU'
+        # Uncalibrated flux cannot be converted to physical units and normalized flux has no unit
+        if SpectrumPlot.is_flux_normalized(spectrum, options):
+            flux_axis_unit = 'normalized'
+        elif options.flux_calibrated:
+            flux_axis_unit = self.flux_axis_unit
+        else:
+            flux_axis_unit = 'ADU'
 
         p = SpectrumPlot(
             diagram_axes = [

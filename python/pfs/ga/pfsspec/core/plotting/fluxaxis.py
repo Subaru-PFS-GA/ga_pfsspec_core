@@ -17,6 +17,10 @@ class FluxAxis(DiagramAxis):
             self.label = r'$F_\lambda$ [erg s$^{-1}$ cm$^{-2}$ $\AA^{-1}$]'
         elif self.__unit == 'ADU':
             self.label = r'$F$ [ADU]'
+        elif self.__unit == 'normalized':
+            # Continuum-normalized flux has no unit. The flux is stored as F_lambda but the ratio would be
+            # the same for F_nu.
+            self.label = r'$F_\lambda / F_\mathrm{c}$'
         else:
             raise NotImplementedError()
 

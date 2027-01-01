@@ -689,6 +689,36 @@ class SpectrumPlotTest(TestBase):
         self.assertEqual(sp.axes[0].unit, 'nm')
         self.assertEqual(sp.axes[1].unit, 'ADU')
 
+    def test_normalized_axis_labels(self):
+        """Test that continuum-normalized plots have no unit."""
+        for options in [ SpectrumPlotOptions(plot_flux=True, normalize_cont=True, flux_calibrated=False),
+                         SpectrumPlotOptions(plot_flux=True, normalize_cont=True, flux_calibrated=True),
+                         SpectrumPlotOptions.normalized_spectrum() ]:
+            sp = SpectrumPlot(ax=self.ax, options=options)
+            self.assertEqual(sp.axes[1].unit, 'normalized')
+            self.assertEqual(sp.axes[1].label, r'$F_\lambda / F_\mathrm{c}$')
+
+        # Without a continuum, the flux is not normalized but the line is
+        with_cont = self._create_mock_spectrum(with_cont=True)
+        without_cont = self._create_mock_spectrum(with_line=True)
+        for options, expected in [
+            (SpectrumPlotOptions(plot_flux=True, normalize_cont=True), (True, False)),
+            (SpectrumPlotOptions(plot_flux=True, normalize_cont=False), (False, False)),
+            (SpectrumPlotOptions(plot_line=True, normalize_cont=True), (True, True)),
+            (SpectrumPlotOptions(plot_line=True, plot_flux=True), (False, False)),
+        ]:
+            self.assertEqual(expected, tuple(SpectrumPlot.is_flux_normalized(s, options) for s in [ with_cont, without_cont ]))
+
+    def test_get_vectors_normalized_axis(self):
+        """Test that the normalized flux doesn't depend on the unit of the axis."""
+        spectrum = self._create_mock_spectrum(with_cont=True, with_flux_err=True, with_flux_model=True)
+        vectors = [
+            SpectrumPlot(ax=self.ax, diagram_axes=[SpecAxis('nm'), FluxAxis(unit)])._get_vectors(spectrum, normalize_cont=True)
+            for unit in [ 'nJy', 'normalized' ]
+        ]
+        for name in [ 'flux', 'flux_err', 'flux_model' ]:
+            np.testing.assert_allclose(getattr(vectors[0], name), getattr(vectors[1], name))
+
     def test_plot_spectrum_with_mask_bits_filter(self):
         """Test plot_spectrum respects mask_bits parameter."""
         options = SpectrumPlotOptions(plot_flux=True)

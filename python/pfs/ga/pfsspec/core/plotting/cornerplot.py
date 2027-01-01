@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Ellipse
 
 from ..util import ReadOnlyList
+from ..util.plot import format_value_error
 from .diagram import styles
 from .diagram import Diagram
 from .diagramaxis import DiagramAxis
@@ -228,12 +229,12 @@ class CornerPlot():
         # Print the parameters along the diagonal
         text = ''
 
-        # TODO: add axis unit and number format
+        # TODO: add axis unit
 
         for i, iaxis in enumerate(self.__diagram_axes):
             ax = self.__diagram_axes[i]
             param_fit, param_err = args[i]
-            text += f'{ax.label} = ${param_fit:0.2f} \\pm {param_err:0.2f}$\n'
+            text += f'{ax.label} = ${format_value_error(param_fit, param_err)}$\n'
 
         ax = self.__diagram_page.page_ax[0]
         ax.text(1.0, 1.0, text, ha='right', va='top', transform=ax.transAxes)

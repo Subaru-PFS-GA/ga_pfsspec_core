@@ -93,6 +93,9 @@ class Spectrum(PfsObject):
 
             self.cont_fit = None                # Continuum model parameters
 
+            self.params_fit = None              # Dict of the best fit parameters, with the names used by the model grid
+            self.params_err = None              # Dict of the errors of the best fit parameters, free parameters only
+
             self.resolution = None
             self.is_wave_regular = None
             self.is_wave_lin = None
@@ -150,6 +153,9 @@ class Spectrum(PfsObject):
             self.is_good = orig.is_good
 
             self.cont_fit = safe_deep_copy(orig.cont_fit)
+
+            self.params_fit = safe_deep_copy(orig.params_fit)
+            self.params_err = safe_deep_copy(orig.params_err)
 
             self.resolution = orig.resolution
             self.is_wave_regular = orig.is_wave_regular

@@ -184,6 +184,20 @@ class DiagramPage():
                 ax.tick_params(labelbottom=False)
                 ax.set_xlabel('')
 
+    def print_subtitle(self, text, font_size=None):
+        """
+        Print a line of text under the title of each page.
+        """
+
+        # Use a smaller font on pages narrower than 8 in to fit the text on the page
+        if font_size is None:
+            font_size = (self.__font_size - 2) * min(1.0, self.__page_size[0] / 8)
+
+        for f in self.__f:
+            # The top of the title is at 0.98, the default position of matplotlib
+            y = 0.98 - 1.3 * self.__font_size / 72 / self.__page_size[1]
+            f.text(0.5, y, text, ha='center', va='top', fontsize=font_size)
+
     def apply(self):
         pass
 

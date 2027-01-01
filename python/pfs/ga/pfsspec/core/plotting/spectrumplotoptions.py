@@ -17,6 +17,7 @@ class SpectrumPlotOptions():
         plot_nan = MISSING,
         flux_calibrated = MISSING,
         print_snr = MISSING,
+        print_params = MISSING,
         apply_flux_corr = MISSING,
         match_flux = MISSING,
         normalize_cont = MISSING,
@@ -45,6 +46,7 @@ class SpectrumPlotOptions():
         self.plot_nan = plot_nan if plot_nan is not MISSING else self.plot_nan
         self.flux_calibrated = flux_calibrated if flux_calibrated is not MISSING else self.flux_calibrated
         self.print_snr = print_snr if print_snr is not MISSING else self.print_snr
+        self.print_params = print_params if print_params is not MISSING else self.print_params
         self.apply_flux_corr = apply_flux_corr if apply_flux_corr is not MISSING else self.apply_flux_corr
         self.match_flux = match_flux if match_flux is not MISSING else self.match_flux
         self.normalize_cont = normalize_cont if normalize_cont is not MISSING else self.normalize_cont
@@ -68,6 +70,7 @@ class SpectrumPlotOptions():
         self.plot_nan = None
         self.flux_calibrated = None
         self.print_snr = None
+        self.print_params = None
         self.apply_flux_corr = None
         self.match_flux = None
         self.normalize_cont = None
@@ -93,6 +96,7 @@ class SpectrumPlotOptions():
             self.plot_nan = other.plot_nan if other.plot_nan is not None else self.plot_nan
             self.flux_calibrated = other.flux_calibrated if other.flux_calibrated is not None else self.flux_calibrated
             self.print_snr = other.print_snr if other.print_snr is not None else self.print_snr
+            self.print_params = other.print_params if other.print_params is not None else self.print_params
             self.apply_flux_corr = other.apply_flux_corr if other.apply_flux_corr is not None else self.apply_flux_corr
             self.normalize_cont = other.normalize_cont if other.normalize_cont is not None else self.normalize_cont
             self.mask_bits = other.mask_bits if other.mask_bits is not None else self.mask_bits
@@ -119,6 +123,7 @@ class SpectrumPlotOptions():
             plot_nan = False,
             flux_calibrated = True,
             print_snr = False,
+            print_params = False,
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
@@ -142,6 +147,7 @@ class SpectrumPlotOptions():
             plot_nan = False,
             flux_calibrated = False,
             print_snr = False,
+            print_params = False,
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
@@ -165,6 +171,7 @@ class SpectrumPlotOptions():
             plot_nan = False,
             flux_calibrated = True,
             print_snr = False,
+            print_params = False,
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
@@ -188,6 +195,7 @@ class SpectrumPlotOptions():
             plot_nan = False,
             flux_calibrated = False,
             print_snr = False,
+            print_params = False,
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,

@@ -4,11 +4,26 @@ import numpy as np
 from pfs.ga.pfsspec.core.plotting import (
     SpectrumPlot, SpectrumPlotOptions, SpecAxis, FluxAxis
 )
+from pfs.ga.pfsspec.core.util.plot import format_value_error
 
 class SpectrumTrace():
     """
     Mixin to provide trace functionality to Spectrum processing trace objects.
     """
+
+    # Notation of the parameters on the plots
+    PARAM_LABELS = {
+        'T_eff': r'$T_\mathrm{eff}$',
+        'log_g': r'$\log g$',
+        'M_H': r'[M/H]',
+        'Fe_H': r'[Fe/H]',
+        'a_M': r'[$\alpha$/M]',
+        'C_M': r'[C/M]',
+        'O_M': r'[O/M]',
+        'C': r'C',                          # Carbon parameter of the GK2025 grid, this is not [C/M]
+        'ebv': r'$E(B-V)$',
+        'v_los': r'$v_\mathrm{los}$',
+    }
 
     def __init__(self):
         self.wave_axis_unit = 'nm'
@@ -20,6 +35,24 @@ class SpectrumTrace():
     def init_from_args(self, script, config, args):
         self.wave_axis_unit = args.get('wave_axis_unit', self.wave_axis_unit)
         self.flux_axis_unit = args.get('flux_axis_unit', self.flux_axis_unit)
+
+    def _get_param_label(self, name):
+        """
+        Return the notation of a parameter to be used on the plots, or its name if there is none defined.
+        """
+
+        return SpectrumTrace.PARAM_LABELS.get(name, name)
+
+    def _print_params(self, f, spectrum):
+        """
+        Print the best fit parameters of the spectrum under the title of each page.
+        """
+
+        params_err = spectrum.params_err if spectrum.params_err is not None else {}
+        f.print_subtitle(',  '.join(
+            f'{self._get_param_label(p)} = ${format_value_error(spectrum.params_fit[p], params_err.get(p))}$'
+            for p in spectrum.params_fit
+        ))
 
     def _plot_spectrum(
             self,
@@ -89,6 +122,9 @@ class SpectrumTrace():
             p.title = spectrum.get_name()
         elif template is not None:
             p.title = template.get_name()
+
+        if options.print_params and spectrum is not None and spectrum.params_fit is not None:
+            self._print_params(f, spectrum)
 
         if wave_include is not None:
             p.shade_wave_ranges(wave_include, facecolor='green')
@@ -167,6 +203,9 @@ class SpectrumTrace():
         else:
             indexes = np.ndindex((npages, nrows, ncols))
        
+        # The best fit parameters are the same for all spectra, print them only once on each page
+        params_printed = False
+
         for i, (j, k, l) in enumerate(indexes):
             if i == nexp:
                 break
@@ -200,6 +239,10 @@ class SpectrumTrace():
                         **kwargs)
                     
                     p.title = spectrum.get_name()
+
+                    if options.print_params and not params_printed and spectrum.params_fit is not None:
+                        self._print_params(f, spectrum)
+                        params_printed = True
 
             if p is not None:
                 if wave_include is not None:

@@ -123,7 +123,7 @@ class SpectrumPlotOptions():
             plot_nan = False,
             flux_calibrated = True,
             print_snr = False,
-            print_params = False,
+            print_params = True,            # Only printed when the spectrum has them
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,
@@ -147,7 +147,7 @@ class SpectrumPlotOptions():
             plot_nan = False,
             flux_calibrated = False,
             print_snr = False,
-            print_params = False,
+            print_params = True,            # Only printed when the spectrum has them
             apply_flux_corr = False,
             match_flux = None,
             normalize_cont = False,

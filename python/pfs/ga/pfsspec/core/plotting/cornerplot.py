@@ -2,9 +2,10 @@ from collections.abc import Iterable
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Ellipse
+from matplotlib.ticker import MaxNLocator
 
 from ..util import ReadOnlyList
-from ..util.plot import format_value_error
+from ..util.plot import create_text_box
 from .diagram import styles
 from .diagram import Diagram
 from .diagramaxis import DiagramAxis
@@ -97,6 +98,10 @@ class CornerPlot():
                         if j < len(self.__diagram_axes) - 1:
                             ax.set_xticklabels([])
                             ax.set_xlabel(None)
+
+                    # Avoid overlapping labels when the plots are small
+                    if len(self.__diagram_axes) > 4:
+                        ax.xaxis.set_major_locator(MaxNLocator(nbins=2, min_n_ticks=2))
 
                     # Turn on ticks on on all four axes and move them the inside
                     ax.tick_params(axis='both', which='both', direction='in', top=True, right=True, left=True, bottom=True)
@@ -225,19 +230,41 @@ class CornerPlot():
 
         self.apply()
 
-    def print_parameters(self, *args, **kwargs):
-        # Print the parameters along the diagonal
-        text = ''
+    def shade_limits(self, *args):
+        """
+        Shade the values outside the limits. Call it when the ranges of the axes are final.
 
-        # TODO: add axis unit
+        Parameters
+        ----------
+        args : list of tuple or None
+            Lower and upper limit for each axis. Either of them can be None.
+        """
 
-        for i, iaxis in enumerate(self.__diagram_axes):
-            ax = self.__diagram_axes[i]
-            param_fit, param_err = args[i]
-            text += f'{ax.label} = ${format_value_error(param_fit, param_err)}$\n'
+        style = dict(facecolor='lightgray', edgecolor='none', zorder=-1)
+
+        for (i, j), ax in self.__ax.items():
+            spans = [(args[i], ax.get_xlim(), ax.axvspan)]
+            if i != j:
+                # Not on the diagonal, where the y axis is the probability
+                spans.append((args[j], ax.get_ylim(), ax.axhspan))
+
+            for limits, lim, span in spans:
+                if limits is not None:
+                    lower, upper = limits
+                    if lower is not None and lower > lim[0]:
+                        span(lim[0], lower, **style)
+                    if upper is not None and upper < lim[1]:
+                        span(upper, lim[1], **style)
+
+        self.apply()
+
+    def print_parameters(self, lines):
+        """
+        Print the parameters in the upper right corner, see `create_text_box` for the format of the lines.
+        """
 
         ax = self.__diagram_page.page_ax[0]
-        ax.text(1.0, 1.0, text, ha='right', va='top', transform=ax.transAxes)
+        ax.add_artist(create_text_box(lines, 'upper right', (1.0, 1.0), ax.transAxes, align='right', font_size=10))
 
     def hist(self):
         pass

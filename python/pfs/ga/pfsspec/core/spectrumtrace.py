@@ -1,4 +1,5 @@
 import os
+import textwrap
 import numpy as np
 
 from pfs.ga.pfsspec.core.plotting import (
@@ -11,18 +12,24 @@ class SpectrumTrace():
     Mixin to provide trace functionality to Spectrum processing trace objects.
     """
 
-    # Notation of the parameters on the plots
+    # Notation of the parameters on the plots, in the order of printing
     PARAM_LABELS = {
         'T_eff': r'$T_\mathrm{eff}$',
         'log_g': r'$\log g$',
         'M_H': r'[M/H]',
         'Fe_H': r'[Fe/H]',
         'a_M': r'[$\alpha$/M]',
+        'C': r'C',                          # Carbon parameter of the GK2025 grid, this is not [C/M]
         'C_M': r'[C/M]',
         'O_M': r'[O/M]',
-        'C': r'C',                          # Carbon parameter of the GK2025 grid, this is not [C/M]
         'ebv': r'$E(B-V)$',
         'v_los': r'$v_\mathrm{los}$',
+    }
+
+    # Units of the parameters on the plots, parameters not listed here have no unit
+    PARAM_UNITS = {
+        'T_eff': r'K',
+        'v_los': r'km/s',
     }
 
     def __init__(self):
@@ -43,16 +50,77 @@ class SpectrumTrace():
 
         return SpectrumTrace.PARAM_LABELS.get(name, name)
 
-    def _print_params(self, f, spectrum):
+    def _get_param_axis_label(self, name):
         """
-        Print the best fit parameters of the spectrum under the title of each page.
+        Return the notation of a parameter with its unit, if there is any, to be used as an axis label.
         """
 
-        params_err = spectrum.params_err if spectrum.params_err is not None else {}
-        f.print_subtitle(',  '.join(
-            f'{self._get_param_label(p)} = ${format_value_error(spectrum.params_fit[p], params_err.get(p))}$'
-            for p in spectrum.params_fit
-        ))
+        label = self._get_param_label(name)
+        return f'{label} [{SpectrumTrace.PARAM_UNITS[name]}]' if name in SpectrumTrace.PARAM_UNITS else label
+
+    def _format_param(self, name, value, err=None):
+        """
+        Format the best fit value of a parameter for printing, with its notation, error and unit.
+        """
+
+        text = f'{self._get_param_label(name)} = ${format_value_error(value, err)}$'
+        return f'{text} {SpectrumTrace.PARAM_UNITS[name]}' if name in SpectrumTrace.PARAM_UNITS else text
+
+    def _get_param_color(self, flags):
+        """
+        Return the color to print a parameter with, red if there are any flags raised for it.
+        """
+
+        return 'red' if flags else 'black'
+
+    def _format_params(self, params_fit, params_err=None, params_flags=None, ncols=4):
+        """
+        Format the best fit parameters for printing, `ncols` parameters in each line. Parameters with
+        flags are printed in red.
+        """
+
+        params_err = params_err if params_err is not None else {}
+        params_flags = params_flags if params_flags is not None else {}
+
+        # Parameters without a defined notation come last
+        names = [ p for p in SpectrumTrace.PARAM_LABELS if p in params_fit ]
+        names += [ p for p in params_fit if p not in SpectrumTrace.PARAM_LABELS ]
+
+        lines = []
+        for i, p in enumerate(names):
+            if i % ncols == 0:
+                lines.append([])
+            else:
+                lines[-1].append((',  ', 'black'))
+            lines[-1].append((
+                self._format_param(p, params_fit[p], params_err.get(p)),
+                self._get_param_color(params_flags.get(p))
+            ))
+
+        return lines
+
+    def _format_flags(self, flags, width=85):
+        """
+        Format the names of the flags for printing, in multiple lines if longer than `width` characters.
+        """
+
+        return textwrap.wrap('Flags: ' + (', '.join(flags) if len(flags) > 0 else 'OK'), width=width)
+
+    def _get_subtitle(self, spectra, options):
+        """
+        Return the lines to be printed under the title of the page: the best fit parameters and the flags,
+        from the first spectrum which has them.
+        """
+
+        if options.print_params:
+            for s in spectra:
+                if s is not None and s.params_fit is not None:
+                    lines = self._format_params(s.params_fit, s.params_err, s.params_flags)
+                    if s.fit_flags is not None:
+                        lines += self._format_flags(s.fit_flags)
+                    return lines
+
+        return None
 
     def _plot_spectrum(
             self,
@@ -81,6 +149,7 @@ class SpectrumTrace():
 
         f = self.get_diagram_page(key, 1, 1, 1,
                                   title=title,
+                                  subtitle=self._get_subtitle([ spectrum ], options),
                                   page_options=page_options)
 
         # By default, assume calibrated flux
@@ -122,9 +191,6 @@ class SpectrumTrace():
             p.title = spectrum.get_name()
         elif template is not None:
             p.title = template.get_name()
-
-        if options.print_params and spectrum is not None and spectrum.params_fit is not None:
-            self._print_params(f, spectrum)
 
         if wave_include is not None:
             p.shade_wave_ranges(wave_include, facecolor='green')
@@ -194,8 +260,13 @@ class SpectrumTrace():
         else:
             npages = int(np.ceil(nexp / (ncols * nrows)))
 
+        # Spectra are either dict of lists or dict of dicts
+        all_spectra = [ s for arm in spectra
+                        for s in (spectra[arm].values() if isinstance(spectra[arm], dict) else spectra[arm]) ]
+
         f = self.get_diagram_page(key, npages, nrows, ncols,
                                   title=title,
+                                  subtitle=self._get_subtitle(all_spectra, options),
                                   page_options=page_options)
         
         if single_plot:
@@ -203,9 +274,6 @@ class SpectrumTrace():
         else:
             indexes = np.ndindex((npages, nrows, ncols))
        
-        # The best fit parameters are the same for all spectra, print them only once on each page
-        params_printed = False
-
         for i, (j, k, l) in enumerate(indexes):
             if i == nexp:
                 break
@@ -239,10 +307,6 @@ class SpectrumTrace():
                         **kwargs)
                     
                     p.title = spectrum.get_name()
-
-                    if options.print_params and not params_printed and spectrum.params_fit is not None:
-                        self._print_params(f, spectrum)
-                        params_printed = True
 
             if p is not None:
                 if wave_include is not None:

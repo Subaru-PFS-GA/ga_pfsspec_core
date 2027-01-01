@@ -89,7 +89,7 @@ class Trace():
             os.makedirs(dir, exist_ok=True)
 
     def get_diagram_page(self, key, npages=1, nrows=1, ncols=1, 
-                         title=None,
+                         title=None, subtitle=None,
                          page_options=None):
         
         # Normalize page options
@@ -110,7 +110,7 @@ class Trace():
             return self.diagram_pages[key]
         else:
             f = DiagramPage(npages, nrows, ncols,
-                            title=title,
+                            title=title, subtitle=subtitle,
                             **page_options)
             self.diagram_pages[key] = f
             return f

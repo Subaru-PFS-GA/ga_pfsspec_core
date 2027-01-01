@@ -5,10 +5,12 @@ from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec
 from matplotlib.backends.backend_pdf import PdfPages
 
+from ..util.plot import create_text_box
+
 class DiagramPage():
     def __init__(self,
                  *args,
-                 title=None,
+                 title=None, subtitle=None,
                  page_size=None, margins=None, gutters=None,
                  diagram_size=None, dpi=None, font_size=None):
         
@@ -24,6 +26,7 @@ class DiagramPage():
             raise ValueError('Only 2 or 3 positional arguments are allowed')
         
         self.__title = title
+        self.__subtitle = subtitle          # Lines of text under the title, see `create_text_box`
 
         self.__page_size = page_size if page_size is not None else (8, 11) # in
         self.__margins = margins if margins is not None else (1, 0.5, 1, 1) # in
@@ -31,6 +34,9 @@ class DiagramPage():
         self.__diagram_size = diagram_size if diagram_size is not None else (3.0, 2.0)
         self.__dpi = dpi if dpi is not None else 240
         self.__font_size = font_size if font_size is not None else 8
+
+        if self.__subtitle:
+            self.__reserve_subtitle()
 
         self.__ax = {}
         self.__diagrams = []
@@ -64,6 +70,18 @@ class DiagramPage():
     
     diagrams = property(__get_diagrams)
 
+    def __reserve_subtitle(self):
+        """
+        Make the page taller if the lines under the title do not fit within the top margin.
+        """
+
+        # Title, subtitle and the title of the first diagram
+        height = (1.3 + 1.3 * len(self.__subtitle) + 1.8) * self.__font_size / 72 + 0.02 * self.__page_size[1]
+        extra = max(0, height - self.__margins[2])
+
+        self.__page_size = (self.__page_size[0], self.__page_size[1] + extra)
+        self.__margins = (*self.__margins[:2], self.__margins[2] + extra, self.__margins[3])
+
     def __create_figures(self):
         ff = []
         gss = []
@@ -86,6 +104,11 @@ class DiagramPage():
             # Set the super title for the page
             if self.__title is not None:
                 f.suptitle(self.__title, fontsize=self.__font_size)
+
+            if self.__subtitle:
+                # The top of the title is at 0.98, the default position of matplotlib
+                y = 0.98 - 1.3 * self.__font_size / 72 / self.__page_size[1]
+                f.add_artist(create_text_box(self.__subtitle, 'upper center', (0.5, y), f.transFigure, font_size=self.__font_size))
 
         return ff, gss, pax
 
@@ -183,20 +206,6 @@ class DiagramPage():
             if ax is not last_ax[ax.figure]:
                 ax.tick_params(labelbottom=False)
                 ax.set_xlabel('')
-
-    def print_subtitle(self, text, font_size=None):
-        """
-        Print a line of text under the title of each page.
-        """
-
-        # Use a smaller font on pages narrower than 8 in to fit the text on the page
-        if font_size is None:
-            font_size = (self.__font_size - 2) * min(1.0, self.__page_size[0] / 8)
-
-        for f in self.__f:
-            # The top of the title is at 0.98, the default position of matplotlib
-            y = 0.98 - 1.3 * self.__font_size / 72 / self.__page_size[1]
-            f.text(0.5, y, text, ha='center', va='top', fontsize=font_size)
 
     def apply(self):
         pass

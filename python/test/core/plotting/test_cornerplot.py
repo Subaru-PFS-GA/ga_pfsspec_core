@@ -50,3 +50,18 @@ class CornerPlotTest(TestBase):
         cc.apply()
 
         f.save(os.path.expandvars(os.path.join('{$PFSSPEC_TEST}', self.get_test_filename(ext='.png'))))
+
+    def test_shade_limits(self):
+        f = DiagramPage(2, 2)
+        cc = CornerPlot(f, [ DiagramAxis([0, 10], label='x'), DiagramAxis([-1, 1], label='y') ])
+        cc.errorbar((5, 1.0), (0, 0.1), fmt='o')
+
+        n = { k: len(ax.patches) for k, ax in f.ax.items() }
+        cc.shade_limits((1, None), (-2, 0.5))
+        n = { k: len(ax.patches) - n[k] for k, ax in f.ax.items() }
+
+        # Keys are page, (row, column). Only limits inside the range of the axes are shaded
+        self.assertEqual({ (0, (0, 0)): 1, (0, (1, 0)): 2, (0, (1, 1)): 1 }, n)
+
+        cc.print_parameters([ 'x = 1', [ ('y = 2', 'red') ] ])
+        f.save(os.path.expandvars(os.path.join('{$PFSSPEC_TEST}', self.get_test_filename(ext='.png'))))

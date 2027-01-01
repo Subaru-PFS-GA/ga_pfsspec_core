@@ -95,6 +95,8 @@ class Spectrum(PfsObject):
 
             self.params_fit = None              # Dict of the best fit parameters, with the names used by the model grid
             self.params_err = None              # Dict of the errors of the best fit parameters, free parameters only
+            self.params_flags = None            # Dict of the lists of the names of the flags raised for each parameter
+            self.fit_flags = None               # List of the names of the flags raised by the fit, empty if there were none
 
             self.resolution = None
             self.is_wave_regular = None
@@ -156,6 +158,8 @@ class Spectrum(PfsObject):
 
             self.params_fit = safe_deep_copy(orig.params_fit)
             self.params_err = safe_deep_copy(orig.params_err)
+            self.params_flags = safe_deep_copy(orig.params_flags)
+            self.fit_flags = safe_deep_copy(orig.fit_flags)
 
             self.resolution = orig.resolution
             self.is_wave_regular = orig.is_wave_regular
